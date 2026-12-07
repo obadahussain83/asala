@@ -23,3 +23,9 @@ Run node apply-member-pin.mjs before deployment. The existing SESSION_SECRET mus
 
 ## Phone uniqueness
 Run node apply-phone-unique.mjs before deploying. The database unique index treats Palestinian/Israeli local mobile notation 05xxxxxxxx and the corresponding +970/+972 or 00 international notation as the same number for this salon. Existing records are preserved; the migration fails without merging if duplicates exist. Login and PIN limits use the same normalized key.
+
+## Salon improvements
+Run node apply-improvements.mjs before deployment. The owner can edit customer names/phones, disable or reactivate cards, configure reminder intervals and the salon WhatsApp number. Disabled cards cannot be used to log in, load public card data, receive new stamps or redeem rewards. Historical visits remain intact.
+
+## Local encrypted backups (Windows)
+Run node backup-local.mjs manually or run setup-backup-task.ps1 to schedule a daily snapshot at 20:00 local time when the Windows user is signed in. Snapshots are DPAPI-encrypted for the current Windows user, stored in LOCALAPPDATA/EnasNails/backups, outside the Git repository. They contain app business tables, not database schema or sessions. Keep the original Windows user profile and encryption environment for recovery. A full database restore has not been tested. A separate off-device logical backup is recommended for disaster recovery.
