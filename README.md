@@ -1,4 +1,4 @@
-# صالون أصالة — Asala Loyalty
+# Enas Nails — Loyalty
 
 Single-salon loyalty PWA built with Next.js and Supabase PostgreSQL.
 ## Local setup
@@ -13,4 +13,4 @@ Single-salon loyalty PWA built with Next.js and Supabase PostgreSQL.
 The private asala schema denies anon/authenticated Data API access. All loyalty operations run through the backend using parameterized queries and TLS certificate validation. The former SQLite file is retained locally as a backup and is not used by the live API. Legacy local SQLite test scripts are not intended for the cloud API.
 ## Deployment
 Set DATABASE_URL, ADMIN_PASSWORD, SESSION_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT as private server environment variables. Use a real contact address for VAPID_SUBJECT; HTTPS is required for mobile PWA notifications. Do not commit credentials or local data. Use a transaction pooler for serverless deployment where appropriate. Verify real mobile push delivery, rotate secrets when necessary, configure backups and review access before accepting live customers.
-The initial example rules are one point per shekel and one reward per ten visits. Confirm the rules with the salon owner.
+Six stamps earn a 30% discount. Staff scan and confirm a stamp; redeem the discount before a new card starts. Reminders target opted-in customers after 30 days with no visit, at most once per seven days. The administrator can send them manually. Automatic reminders require a deployed daily cron invoking GET /api/loyalty?reminders=1 with Authorization: Bearer CRON_SECRET (set the private environment variable). Google Wallet proximity notifications are not yet enabled.
