@@ -20,3 +20,6 @@ Run node apply-staff.mjs after init-postgres.mjs. Owner logs in using ADMIN_EMAI
 
 ## Member PIN
 Run node apply-member-pin.mjs before deployment. The existing SESSION_SECRET must be the same in all environments sharing the database (at least 32 characters). PINs are encrypted using AES-256-GCM. Existing customers get a PIN when staff first select Copy card PIN. Five unsuccessful attempts per phone in 15 minutes trigger a temporary lockout, with an additional global limit. Existing private links remain valid. If rotating SESSION_SECRET, reissue member PINs.
+
+## Phone uniqueness
+Run node apply-phone-unique.mjs before deploying. The database unique index treats Palestinian/Israeli local mobile notation 05xxxxxxxx and the corresponding +970/+972 or 00 international notation as the same number for this salon. Existing records are preserved; the migration fails without merging if duplicates exist. Login and PIN limits use the same normalized key.
