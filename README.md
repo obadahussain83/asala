@@ -17,3 +17,6 @@ Six stamps earn a 30% discount. Staff scan and confirm a stamp; redeem the disco
 
 ## Staff login
 Run node apply-staff.mjs after init-postgres.mjs. Owner logs in using ADMIN_EMAIL (defaults to admin) and the existing ADMIN_PASSWORD. Owner can create and disable individual staff accounts, and see stamp and redemption audit history. Staff sessions are revocable, and staff passwords are salted scrypt hashes. Customers can open their private links directly, or enter phone and private link/token on the public login form. SMS OTP is not configured. Run node verify-staff.mjs against a dedicated test environment.
+
+## Member PIN
+Run node apply-member-pin.mjs before deployment. The existing SESSION_SECRET must be the same in all environments sharing the database (at least 32 characters). PINs are encrypted using AES-256-GCM. Existing customers get a PIN when staff first select Copy card PIN. Five unsuccessful attempts per phone in 15 minutes trigger a temporary lockout, with an additional global limit. Existing private links remain valid. If rotating SESSION_SECRET, reissue member PINs.

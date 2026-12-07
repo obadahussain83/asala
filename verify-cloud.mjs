@@ -6,7 +6,7 @@ const base=process.env.TEST_BASE||'http://127.0.0.1:3035',url=base+'/api/loyalty
 async function post(action,body={},auth=true){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Cookie:cookie}:{})},body:JSON.stringify({action,...body})});return {r,x:await r.json()}}
 try{
 const security=await query("SELECT tablename,rowsecurity,has_table_privilege('anon',format('%I.%I',schemaname,tablename),'SELECT,INSERT,UPDATE,DELETE') AS anon_access,has_table_privilege('authenticated',format('%I.%I',schemaname,tablename),'SELECT,INSERT,UPDATE,DELETE') AS auth_access FROM pg_tables WHERE schemaname='asala'");
-assert.equal(security.length,9);assert(security.every(x=>x.rowsecurity&&!x.anon_access&&!x.auth_access));
+assert.equal(security.length,10);assert(security.every(x=>x.rowsecurity&&!x.anon_access&&!x.auth_access));
 assert.equal((await fetch(url)).status,401);assert.equal((await fetch(url+'?reminders=1')).status,401);assert.equal((await post('visit',{id:'x'},false)).r.status,401);
 const login=await post('login',{email:process.env.ADMIN_EMAIL||'admin',password:process.env.ADMIN_PASSWORD},false);assert.equal(login.r.status,200);cookie=login.r.headers.get('set-cookie').split(';')[0];
 const phone='995'+randomInt(1000000,9999999);const c=await post('create',{name:'ENAS test',phone});assert.equal(c.r.status,200);const member=c.x.customers.find(x=>x.phone===phone);id=member.id;
