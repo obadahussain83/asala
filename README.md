@@ -1,5 +1,16 @@
-# صالون أصالة — Loyalty
-Single salon local MVP. Run npm install and npm run dev. Open http://localhost:3000 and /?admin=1 for management.
-The local database is data/loyalty.sqlite; do not deploy this SQLite implementation to ephemeral serverless storage. Before production, migrate to managed PostgreSQL/Supabase, configure HTTPS, authentication/rate limits, backup, and test mobile push.
-The initial example rules are 1 point per paid shekel and one reward per 10 visits. Confirm with the salon owner before live use.
-ADMIN_PASSWORD, SESSION_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT are local server secrets/configuration. Never commit .env.local. Customer card URLs contain private bearer tokens; share privately. No Apple developer account is needed for the PWA.
+# صالون أصالة — Asala Loyalty
+
+Single-salon loyalty PWA built with Next.js and Supabase PostgreSQL.
+## Local setup
+1. Use Node.js 22 or a compatible newer supported version. Run `npm ci`.
+2. Run `node setup.cjs` to create local environment settings if absent.
+3. Set `DATABASE_URL` in `.env.local` using your Supabase connection string. Use `node configure-db.cjs` only for the existing Asala project.
+4. Keep the trusted CA certificate at `certs/supabase-ca.crt`; update it from your own Supabase dashboard if it changes.
+5. Run `node init-postgres.mjs` for the existing Asala database, or apply `schema.sql` to your authorized database.
+6. Run `npm run dev -- --port 3035`. Open / for the website or /?admin=1 for administration.
+7. On a dedicated test database, run `node verify-cloud.mjs` to verify the API (temporarily changes loyalty settings, creates test records, and restores them).
+
+The private asala schema denies anon/authenticated Data API access. All loyalty operations run through the backend using parameterized queries and TLS certificate validation. The former SQLite file is retained locally as a backup and is not used by the live API. Legacy local SQLite test scripts are not intended for the cloud API.
+## Deployment
+Set DATABASE_URL, ADMIN_PASSWORD, SESSION_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT as private server environment variables. Use a real contact address for VAPID_SUBJECT; HTTPS is required for mobile PWA notifications. Do not commit credentials or local data. Use a transaction pooler for serverless deployment where appropriate. Verify real mobile push delivery, rotate secrets when necessary, configure backups and review access before accepting live customers.
+The initial example rules are one point per shekel and one reward per ten visits. Confirm the rules with the salon owner.
