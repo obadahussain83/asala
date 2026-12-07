@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import Scanner from '../scanner';
 const api='/api/loyalty';
 async function request(action,body={}){const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...body})});const data=await res.json();if(!res.ok)throw Error(data.error);return data}
-function Brand(){return <div className="brand"><span className="mark">E</span><div><strong>Enas Nails</strong><small>NAIL STUDIO</small></div></div>}
+function Brand(){return <div className="brand"><img className="brand-icon" src="/icon-192.png" alt="" width="46" height="46"/><div><strong>Enas Nails</strong><small>NAIL STUDIO</small></div></div>}
 function Button({children,...props}){return <button {...props}>{children}</button>}
 function Field({label,...props}){return <label>{label}<input {...props}/></label>}
 function Card({data,preview=false}){const target=data.settings?.visit_target||6,n=Math.min(target,data.visits||0);return <section className="loyalty"><div className="cardtop"><span>ENAS NAILS · LOYALTY</span><span>✦</span></div><div className="cardname">أهلاً {data.name}</div><small>عضوية الجمال</small><div className="cardstats"><div><small>المكافأة</small><b>30%</b></div><div><small>الأختام</small><b>{data.visits||0}<span> / {target}</span></b></div></div><div className="stamps">{Array.from({length:target},(_,i)=><div key={i} className={i<n?'filled':''}>{i<n?'✓':i+1}</div>)}</div><p>{n===target?'مكافأتكِ بانتظاركِ: '+(data.settings?.reward_name||'خصم 30%'): 'باقي '+(target-n)+' أختام لتحصلي على '+(data.settings?.reward_name||'مكافأتكِ')}</p><div className="cardfoot"><span>جمالك يستحق المكافأة</span><span>{preview?'PREVIEW':'MEMBER'}</span></div></section>}
