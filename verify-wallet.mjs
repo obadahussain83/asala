@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,verify} from 'node:crypto';
+import {walletReady,walletClass,walletObject,saveWallet,syncWallet} from './lib/google-wallet.js';
+const pair=generateKeyPairSync('rsa',{modulusLength:2048});
+process.env.GOOGLE_WALLET_ISSUER_ID='123456';
+process.env.GOOGLE_WALLET_SERVICE_ACCOUNT_JSON=JSON.stringify({client_email:'test@example.invalid',private_key:pair.privateKey.export({format:'pem',type:'pkcs8'})});
+const m={id:'test-member',name:'Test Member',visits:6,active:true};
+const calls=[];let exists=false;
+globalThis.fetch=async(url,options)=>{calls.push({url,method:options.method,body:options.body});if(url.includes('oauth2.googleapis.com'))return Response.json({access_token:'mock-token',expires_in:3600});if(url.endsWith('/loyaltyClass/123456.enas_nails_loyalty'))return Response.json(walletClass());if(options.method==='PATCH'&&!exists)return new Response(null,{status:404});if(options.method==='POST'&&url.endsWith('/loyaltyObject'))exists=true;return Response.json(walletObject(m))};
+assert(walletReady());assert.equal(walletObject(m).loyaltyPoints.balance.int,6);assert.equal(walletObject(m).barcode.value,'enas-wallet:test-member');assert.equal(walletObject({...m,active:false}).state,'INACTIVE');
+const url=await saveWallet(m),token=url.split('/').at(-1),[h,p,s]=token.split('.');assert(verify('RSA-SHA256',Buffer.from(h+'.'+p),pair.publicKey,Buffer.from(s,'base64url')));assert.equal(JSON.parse(Buffer.from(p,'base64url')).payload.loyaltyObjects[0].id,'123456.member_test-member');assert(url.length<1800);
+await syncWallet({...m,visits:0});assert.equal(JSON.parse(calls.at(-1).body).loyaltyPoints.balance.int,0);
+console.log('PASS: mock wallet API, signed save JWT, QR identifier, stamp/reset and suspension payloads. No live credentials used.');
