@@ -8,8 +8,8 @@ export function anchors(landmarks,w,h){
   if(d<2)return null;
   const ux=dx/d,uy=dy/d,palm=distance(hand[5],hand[17],w,h);
   const base=d*(i===0?.87:1);
-  const width=clamp(d*[.65,.57,.60,.56,.52][i],3,Math.max(4,palm*[.26,.22,.23,.22,.17][i]));
-  return {id:hi*5+i,finger:i,x:a.x*w-ux*base*.69,y:a.y*h-uy*base*.69,angle:Math.atan2(dy,dx)+Math.PI/2,width,base};
+  const width=clamp(d*[.59,.56,.59,.55,.51][i],3,Math.max(4,palm*[.26,.22,.23,.22,.17][i]));
+  return {id:hi*5+i,finger:i,x:a.x*w-ux*base*.59,y:a.y*h-uy*base*.59,angle:Math.atan2(dy,dx)+Math.PI/2,width,base};
  }).filter(Boolean));
 }
 // Adaptive damping suppresses small tracking jitter without delaying large movements.
@@ -49,18 +49,18 @@ function sampleFrame(canvas,source){
   if(!s){const c=document.createElement('canvas');s={c,ctx:c.getContext('2d',{willReadFrequently:true}),at:-Infinity};samplers.set(canvas,s);}
   const now=performance.now();
   if(s.source!==source||s.w!==canvas.width||s.h!==canvas.height||now-s.at>85){
-   const scale=Math.min(1,180/Math.max(canvas.width,canvas.height));
+   const scale=Math.min(1,320/Math.max(canvas.width,canvas.height));
    s.c.width=Math.max(1,Math.round(canvas.width*scale));s.c.height=Math.max(1,Math.round(canvas.height*scale));
    s.ctx.drawImage(source,0,0,s.c.width,s.c.height);s.data=s.ctx.getImageData(0,0,s.c.width,s.c.height).data;
    Object.assign(s,{source,w:canvas.width,h:canvas.height,at:now});
   }
   return (x,y)=>{
    const ix=clamp(Math.round(x/s.w*s.c.width),0,s.c.width-1),iy=clamp(Math.round(y/s.h*s.c.height),0,s.c.height-1);
-   let sum=0,n=0;
+   const values=[];
    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
     const p=(clamp(iy+dy,0,s.c.height-1)*s.c.width+clamp(ix+dx,0,s.c.width-1))*4;
-    sum+=s.data[p]*.2126+s.data[p+1]*.7152+s.data[p+2]*.0722;n++;
-   }return sum/n;
+    values.push(s.data[p]*.2126+s.data[p+1]*.7152+s.data[p+2]*.0722);
+   }return values.sort((a,b)=>a-b)[4];
   };
  }catch{return ()=>145;}
 }
@@ -68,15 +68,20 @@ function tone(hex,amount){
  const v=parseInt(hex.slice(1),16);
  return 'rgb('+[v>>16,(v>>8)&255,v&255].map(c=>Math.round(clamp(c*amount,0,255))).join(',')+')';
 }
-function drawNail(ctx,a,s,sample){
- const c=s.perFinger[a.finger]||s.color,w=a.width*s.width,l=a.base*(.79+s.length*.68);
+function drawNail(ctx,a,s,sample,lighting){
+ const c=s.perFinger[a.finger]||s.color,w=a.width*s.width,l=a.base*(.79+s.length*.68)*(a.finger===0?.91:1);
  const local=(x,y)=>sample(a.x+x*Math.cos(a.angle)-y*Math.sin(a.angle),a.y+x*Math.sin(a.angle)+y*Math.cos(a.angle));
- const skin=local(0,w*.28),left=local(-w*.27,w*.13),right=local(w*.27,w*.13);
- const exposure=clamp(.72+skin/255*.48,.76,1.17),light=clamp((right-left)/100,-.40,.40);
+ // Read inside the finger, away from the bright background at the fingertip.
+ const skin=[local(0,a.base*.15),local(0,a.base*.29),local(0,a.base*.43),local(-w*.12,a.base*.25),local(w*.12,a.base*.25)].sort((a,b)=>a-b)[2];
+ const left=local(-w*.18,a.base*.23),right=local(w*.18,a.base*.23);
+ const target=clamp(.10+.96*Math.pow(skin/175,.82),.12,1.22),side=clamp((right-left)/100,-.40,.40);
+ const prev=lighting.get(a.id),k=prev?clamp(.32+Math.abs(target-prev.exposure)*.65,.32,.92):1;
+ const exposure=prev?prev.exposure+(target-prev.exposure)*k:target,light=prev?prev.light+(side-prev.light)*k:side;
+ lighting.set(a.id,{exposure,light});
  const matte=s.finish==='matte',french=s.finish==='french';
  ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.angle);
  // A thin contact shadow at the cuticle, not a dark sticker outline.
- ctx.save();ctx.shadowColor='rgba(38,15,18,0.24)';ctx.shadowBlur=Math.max(.7,w*.075);ctx.shadowOffsetY=w*.035;ctx.fillStyle=tone(french?'#e3b7ae':c,exposure*.88);pathNail(ctx,w,l,s.shape);ctx.fill();ctx.restore();
+ ctx.save();ctx.shadowColor='rgba(38,15,18,0.17)';ctx.shadowBlur=Math.max(.7,w*.075);ctx.shadowOffsetY=w*.035;ctx.fillStyle=tone(french?'#e3b7ae':c,exposure*.88);pathNail(ctx,w,l,s.shape);ctx.fill();ctx.restore();
  pathNail(ctx,w,l,s.shape);ctx.clip();
  const main=french?'#e3b7ae':c;
  const body=ctx.createLinearGradient(-w/2,0,w/2,0);
@@ -91,16 +96,20 @@ function drawNail(ctx,a,s,sample){
  const hx=w*(-.16+light*.65);
  ctx.save();ctx.translate(hx,-l*.48);ctx.scale(w*.32,l*.58);
  const gloss=ctx.createRadialGradient(0,0,0,0,0,1);
- gloss.addColorStop(0,matte?'rgba(255,255,255,.035)':'rgba(255,255,255,.18)');
- gloss.addColorStop(.35,matte?'rgba(255,255,255,.02)':'rgba(255,255,255,.09)');
+ gloss.addColorStop(0,'rgba(255,255,255,'+((matte?.025:.21)*Math.min(1,exposure*exposure))+')');
+ gloss.addColorStop(.35,'rgba(255,255,255,'+((matte?.012:.085)*Math.min(1,exposure*exposure))+')');
  gloss.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=gloss;ctx.fillRect(-1,-1,2,2);ctx.restore();
- if(s.finish==='glitter'){for(let i=0;i<36;i++){const x=Math.sin(i*37.3+a.finger)*w*.48,y=-((i*17)%43)/43*l;ctx.fillStyle=i%2?'#ffffff9c':'#edc78d88';ctx.beginPath();ctx.arc(x,y,Math.max(.35,w*.017),0,Math.PI*2);ctx.fill();}}
+ if(s.finish==='glitter'){for(let i=0;i<36;i++){const x=Math.sin(i*37.3+a.finger)*w*.48,y=-((i*17)%43)/43*l;ctx.fillStyle=i%2?tone('#ffffff',exposure*.92):tone('#edc78d',exposure*.90);ctx.beginPath();ctx.arc(x,y,Math.max(.35,w*.017),0,Math.PI*2);ctx.fill();}}
  const cuticle=ctx.createLinearGradient(0,-l*.23,0,w*.2);
  cuticle.addColorStop(0,'rgba(40,16,24,0)');cuticle.addColorStop(.75,'rgba(40,16,24,.055)');cuticle.addColorStop(1,'rgba(40,16,24,.19)');ctx.fillStyle=cuticle;ctx.fillRect(-w,-l*.23,w*2,l*.23+w*.2);
  ctx.restore();
 }
+const lightingCache=new WeakMap();
 export function paint(canvas,source,points,settings){
  if(!canvas||!source)return;const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(source,0,0,canvas.width,canvas.height);
+ let entry=lightingCache.get(canvas);
+ if(!entry||entry.source!==source||!points.length){entry={source,values:new Map()};lightingCache.set(canvas,entry);}
  if(!points.length)return;const sample=sampleFrame(canvas,source);
- points.forEach(a=>{const off=settings.offsets[a.id]||{x:0,y:0};drawNail(ctx,{...a,x:a.x+off.x,y:a.y+off.y},settings,sample);});
+ for(const id of entry.values.keys())if(!points.some(a=>a.id===id))entry.values.delete(id);
+ points.forEach(a=>{const off=settings.offsets[a.id]||{x:0,y:0};drawNail(ctx,{...a,x:a.x+off.x,y:a.y+off.y},settings,sample,entry.values);});
 }
