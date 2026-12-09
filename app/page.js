@@ -9,15 +9,21 @@ function Field({label,...props}){return <label>{label}<input {...props}/></label
 function Card({data,preview=false}){
  const target=Math.max(1,Number(data.settings?.visit_target)||6),n=Math.max(0,Math.min(target,Number(data.visits)||0)),ready=n===target,remaining=target-n;
  const reward=data.settings?.reward_name||'خصم 30%';
- return <section className="loyalty loyalty-premium">
- <div className="cardtop"><div className="loyalty-brand"><img src="/icon-192.png" alt="" width="42" height="42"/><div><strong>ENAS NAILS</strong><small>BEAUTY CLUB · LOYALTY</small></div></div><span className="loyalty-star" aria-hidden="true">✦</span></div>
- <div className="loyalty-identity"><small>بطاقة الولاء الخاصة بكِ</small><div className="cardname">{data.name}</div></div>
- <div className="loyalty-summary"><div className="loyalty-reward"><small>مكافأتكِ</small><strong>{reward}</strong></div><div className="loyalty-count"><small>الأختام المكتسبة</small><b dir="ltr">{n}<span> / {target}</span></b></div></div>
+ return <section className="loyalty loyalty-premium loyalty-signature">
+ <div className="signature-hero">
+ <div className="signature-engraving" aria-hidden="true"><svg viewBox="0 0 320 240" fill="none">{Array.from({length:12},(_,i)=><ellipse key={i} cx="260" cy="40" rx={65+i*12} ry={108+i*9} transform="rotate(-38 260 40)" stroke="currentColor" strokeWidth=".55"/>)}</svg></div>
+ <div className="signature-heading"><div className="signature-wordmark"><strong>Enas Nails</strong><small>THE BEAUTY CLUB</small></div><div className="signature-seal" aria-hidden="true"><span>E</span><i>✦</i></div></div>
+ <div className="signature-subtitle"><i/> SIGNATURE LOYALTY <i/></div>
+ <div className="loyalty-identity"><small>عضوية خاصة باسم</small><div className="cardname">{data.name}</div></div>
+ <div className="signature-benefit"><div><small>مكافأتكِ القادمة</small><strong>{reward}</strong></div><span className="signature-badge"><i/> {ready?'مكافأة جاهزة':preview?'بطاقة تجريبية':'عضوية الولاء'}</span></div>
+ </div>
+ <div className="signature-body">
+ <div className="signature-progress-head"><div><small>كل زيارة، خطوة نحو مكافأتكِ</small><h3>رحلة جمالكِ</h3></div><div className="signature-count"><b dir="ltr">{n}<span> / {target}</span></b><small>الأختام</small></div></div>
  <div className="loyalty-progress" role="progressbar" aria-label="تقدم الأختام" aria-valuenow={n} aria-valuemin={0} aria-valuemax={target}><i style={{width:(n/target*100)+'%'}}/></div>
- <div className="stamps premium-stamps" style={{gridTemplateColumns:'repeat('+Math.min(target,3)+',minmax(0,1fr))'}}>{Array.from({length:target},(_,i)=><div key={i} className={i<n?'filled':''} aria-label={i<n?'ختم مكتسب':'ختم متبقٍ'}><span aria-hidden="true">{i<n?'✦':i+1}</span></div>)}</div>
- <p className={'loyalty-message'+(ready?' ready':'')}>{ready?'مبروك! مكافأتكِ جاهزة للاستخدام.':remaining+' أختام تفصلكِ عن مكافأتكِ القادمة'}</p>
+ <div className="stamps premium-stamps" style={{gridTemplateColumns:'repeat('+Math.min(target,6)+',minmax(0,1fr))'}}>{Array.from({length:target},(_,i)=><div key={i} className={i<n?'filled':''} aria-label={i<n?'ختم مكتسب':'ختم متبقٍ'}><span aria-hidden="true">{i<n?<svg viewBox="0 0 32 32" fill="none"><path d="M16 3.5c1 7.8 4.7 11.5 12.5 12.5C20.7 17 17 20.7 16 28.5 15 20.7 11.3 17 3.5 16 11.3 15 15 11.3 16 3.5Z" fill="currentColor"/><path d="M25 2v6M22 5h6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>:i+1}</span></div>)}</div>
+ <p className={'loyalty-message'+(ready?' ready':'')}>{ready?'مبروك! مكافأتكِ جاهزة للاستخدام.':remaining===1?'ختم واحد يفصلكِ عن مكافأتكِ القادمة':remaining+' أختام تفصلكِ عن مكافأتكِ القادمة'}</p>
  {data.visits>target&&<small className="loyalty-extra">أختام محفوظة للبطاقة التالية: {data.visits-target}</small>}
- <div className="cardfoot"><span>جمالك يستحق المكافأة</span><span>{preview?'PREVIEW':'MEMBER'}</span></div></section>
+ <div className="signature-footer"><span>جمالكِ يستحق الاحتفاء</span><span>ENAS NAILS <i>✦</i></span></div></div></section>
 }
 function MemberQR({qr}){return <section className="member-qr" aria-label="رمز بطاقة الولاء"><div className="member-qr-caption"><span className="member-qr-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M15 15h3v3h3v3h-6v-3m6-3v-3m-9 0H3m9-9v6"/></svg></span><div><h3>رمز بطاقتكِ</h3><p>أظهري الرمز للموظفة عند زيارتكِ لإضافة ختمكِ.</p></div></div>{qr&&<div className="member-qr-code"><img src={qr} alt="QR Code لبطاقة الولاء" width="160" height="160"/></div>}<small>خاص بعضويتكِ · امسحي الرمز داخل الصالون</small></section>}
 function SalonPhoto(){const [loaded,setLoaded]=useState(false);return <figure className={'salon-photo '+(loaded?'ready':'')}><img src='/nails-preview.webp' width='1170' height='658' alt='أظافر وردية لامعة من Enas Nails' onLoad={()=>setLoaded(true)} onError={()=>setLoaded(false)}/><figcaption>Enas Nails · تفاصيل تصنع الفرق</figcaption></figure>}
