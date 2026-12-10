@@ -204,30 +204,49 @@ function pressOnPath(ctx,a,s){
  const minY=Math.min(...pts.map(p=>p.y)),maxY=Math.max(...pts.map(p=>p.y));
  const left=Math.min(...pts.map(p=>p.x)),right=Math.max(...pts.map(p=>p.x));
  const h=Math.max(4,maxY-minY),cx=(left+right)/2;
- const half=Math.max(2,(right-left)*.5),w=half*Math.max(1,clamp(s.width,.65,1.45));
- const tip=minY-h*(.12+clamp(s.length,.2,1.5)*.65),neck=minY+h*.32;
- // Preserve every pixel of the detected nail bed; add only the distal shape.
- contourPath(ctx,a);
- ctx.moveTo(cx-w,neck);
- ctx.bezierCurveTo(cx-w,minY+h*.12,cx-w,minY-h*.02,cx-w,minY-h*.10);
+ const half=Math.max(2,(right-left)*.5),w=half*clamp(s.width,1,1.25);
+ // Extend past the actual fingertip estimate, not merely past the
+ // detected paint area. Retain the cuticle profile from the camera.
+ const free=Math.max(h*.18,h*(.12+clamp(s.length,.2,1.5)*.83));
+ const tip=Math.min(minY,-a.base*1.035)-free;
+ const shoulder=minY+h*.38,root=maxY;
+ const edgeAt=(y,sign)=>{
+  const xs=[];
+  for(let i=0;i<pts.length;i++){
+   const u=pts[i],v=pts[(i+1)%pts.length];
+   if((u.y<=y&&v.y>y)||(v.y<=y&&u.y>y))xs.push(u.x+(v.x-u.x)*(y-u.y)/(v.y-u.y));
+  }
+  return xs.length?(sign<0?Math.min(...xs):Math.max(...xs)):cx+sign*w*.72;
+ };
+ const baseY=root-h*.11,baseL=edgeAt(baseY,-1),baseR=edgeAt(baseY,1);
+ // Continuous closed silhouette with no overlapping subpaths.
+ ctx.beginPath();ctx.moveTo(baseL,baseY);
+ ctx.bezierCurveTo(baseL,root+h*.035,baseR,root+h*.035,baseR,baseY);
+ ctx.bezierCurveTo(right+h*.015,root-h*.28,cx+w,shoulder+h*.12,cx+w,shoulder);
+ const span=shoulder-tip;
  if(s.shape==='square'){
-  ctx.lineTo(cx-w,tip+h*.055);ctx.quadraticCurveTo(cx-w,tip,cx-w*.88,tip);
-  ctx.lineTo(cx+w*.88,tip);ctx.quadraticCurveTo(cx+w,tip,cx+w,tip+h*.055);
+  ctx.bezierCurveTo(cx+w,shoulder-span*.32,cx+w,tip+h*.12,cx+w,tip+h*.075);
+  ctx.quadraticCurveTo(cx+w,tip,cx+w*.87,tip);
+  ctx.lineTo(cx-w*.87,tip);ctx.quadraticCurveTo(cx-w,tip,cx-w,tip+h*.075);
+  ctx.bezierCurveTo(cx-w,tip+h*.12,cx-w,shoulder-span*.32,cx-w,shoulder);
  }else if(s.shape==='coffin'){
-  ctx.lineTo(cx-w*.62,tip);ctx.lineTo(cx+w*.62,tip);
+  ctx.bezierCurveTo(cx+w,shoulder-span*.16,cx+w*.69,tip+h*.12,cx+w*.60,tip+h*.025);
+  ctx.quadraticCurveTo(cx+w*.58,tip,cx+w*.50,tip);
+  ctx.lineTo(cx-w*.50,tip);ctx.quadraticCurveTo(cx-w*.58,tip,cx-w*.60,tip+h*.025);
+  ctx.bezierCurveTo(cx-w*.69,tip+h*.12,cx-w,shoulder-span*.16,cx-w,shoulder);
  }else if(s.shape==='stiletto'){
-  ctx.bezierCurveTo(cx-w*.72,minY-h*.19,cx-w*.19,tip+h*.08,cx,tip);
-  ctx.bezierCurveTo(cx+w*.19,tip+h*.08,cx+w*.72,minY-h*.19,cx+w,minY-h*.10);
+  ctx.bezierCurveTo(cx+w*.98,shoulder-span*.25,cx+w*.16,tip+h*.04,cx,tip);
+  ctx.bezierCurveTo(cx-w*.16,tip+h*.04,cx-w*.98,shoulder-span*.25,cx-w,shoulder);
  }else if(s.shape==='almond'){
-  ctx.bezierCurveTo(cx-w*.92,minY-h*.27,cx-w*.38,tip,cx,tip);
-  ctx.bezierCurveTo(cx+w*.38,tip,cx+w*.92,minY-h*.27,cx+w,minY-h*.10);
+  ctx.bezierCurveTo(cx+w,shoulder-span*.30,cx+w*.40,tip,cx,tip);
+  ctx.bezierCurveTo(cx-w*.40,tip,cx-w,shoulder-span*.30,cx-w,shoulder);
  }else{
-  ctx.bezierCurveTo(cx-w,tip+h*.12,cx-w*.60,tip,cx,tip);
-  ctx.bezierCurveTo(cx+w*.60,tip,cx+w,tip+h*.12,cx+w,minY-h*.10);
+  ctx.bezierCurveTo(cx+w,shoulder-span*.54,cx+w*.73,tip,cx,tip);
+  ctx.bezierCurveTo(cx-w*.73,tip,cx-w,shoulder-span*.54,cx-w,shoulder);
  }
- ctx.bezierCurveTo(cx+w,minY-h*.02,cx+w,minY+h*.12,cx+w,neck);
- ctx.quadraticCurveTo(cx,neck+h*.08,cx-w,neck);ctx.closePath();
- return {cx,w,tip,root:maxY,h,minY};
+ ctx.bezierCurveTo(cx-w,shoulder+h*.12,left-h*.015,root-h*.28,baseL,baseY);
+ ctx.closePath();
+ return {cx,w,tip,root,h,minY};
 }
 function drawPressOn(ctx,a,s,sample,lighting){
  if((a.visibility??1)<.18)return;
@@ -241,18 +260,27 @@ function drawPressOn(ctx,a,s,sample,lighting){
  const prev=lighting.get(a.id),light=prev?prev.exposure+(target-prev.exposure)*.45:target;
  lighting.set(a.id,{exposure:light,light:side});
  ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.angle);
- const {cx,w,tip,root,h}=pressOnPath(ctx,a,s),len=root-tip;
+ const {cx,w,tip,root,h,minY}=pressOnPath(ctx,a,s),len=root-tip;
  // Single opaque gel surface across the real nail and extension.
  const body=ctx.createLinearGradient(cx-w,0,cx+w,0);
- body.addColorStop(0,tone(main,light*(.73-side*.1)));
- body.addColorStop(.22,tone(main,light*.94));
- body.addColorStop(.52,tone(main,light*1.07));
- body.addColorStop(.8,tone(main,light*.95));
- body.addColorStop(1,tone(main,light*(.73+side*.1)));
+ body.addColorStop(0,tone(main,light*(.63-side*.12)));
+ body.addColorStop(.12,tone(main,light*.79));
+ body.addColorStop(.32,tone(main,light*1.015));
+ body.addColorStop(.53,tone(main,light*1.09));
+ body.addColorStop(.78,tone(main,light*.96));
+ body.addColorStop(.92,tone(main,light*.81));
+ body.addColorStop(1,tone(main,light*(.65+side*.12)));
  ctx.save();ctx.shadowColor='rgba(35,15,20,.19)';ctx.shadowBlur=Math.max(.6,w*.10);ctx.shadowOffsetY=Math.max(.3,w*.035);ctx.fillStyle=body;ctx.fill();ctx.restore();
+ // A thin dark edge gives the extension a visible thickness without a heavy outline.
+ ctx.save();ctx.lineWidth=Math.max(.45,w*.055);ctx.strokeStyle='rgba(54,24,32,.23)';ctx.stroke();ctx.restore();
  ctx.clip();ctx.fillStyle=body;ctx.fillRect(cx-w*2,tip-2,w*4,len+4);
  const depth=ctx.createLinearGradient(0,tip,0,root);
- depth.addColorStop(0,'rgba(255,245,235,.15)');depth.addColorStop(.18,'rgba(255,255,255,.025)');depth.addColorStop(.76,'rgba(0,0,0,0)');depth.addColorStop(1,'rgba(42,15,22,.16)');
+ depth.addColorStop(0,'rgba(65,27,40,.13)');
+ depth.addColorStop(.055,'rgba(255,245,235,.19)');
+ depth.addColorStop(.19,'rgba(255,255,255,.035)');
+ depth.addColorStop(.68,'rgba(0,0,0,0)');
+ depth.addColorStop(.93,'rgba(42,15,22,.04)');
+ depth.addColorStop(1,'rgba(42,15,22,.25)');
  ctx.fillStyle=depth;ctx.fillRect(cx-w*2,tip,w*4,len);
  if(french){
   const end=tip+len*.28;
@@ -264,10 +292,17 @@ function drawPressOn(ctx,a,s,sample,lighting){
  g.addColorStop(0,matte?'rgba(255,255,255,.055)':'rgba(255,255,255,.26)');g.addColorStop(1,'rgba(255,255,255,0)');
  ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
  if(!matte){
-  ctx.save();ctx.translate(highlightX-w*.10,tip+len*.45);ctx.rotate(-.04+side*.10);ctx.scale(w*.12,len*.36);
+  ctx.save();ctx.translate(highlightX-w*.10,tip+len*.45);ctx.rotate(-.04+side*.10);ctx.scale(w*.16,len*.42);
   const shine=ctx.createRadialGradient(0,0,0,0,0,1);
-  shine.addColorStop(0,'rgba(255,255,255,.57)');shine.addColorStop(.5,'rgba(255,255,255,.23)');shine.addColorStop(1,'rgba(255,255,255,0)');
+  shine.addColorStop(0,'rgba(255,255,255,.68)');shine.addColorStop(.30,'rgba(255,255,255,.42)');shine.addColorStop(.65,'rgba(255,255,255,.13)');shine.addColorStop(1,'rgba(255,255,255,0)');
   ctx.fillStyle=shine;ctx.fillRect(-1,-1,2,2);ctx.restore();
+ }
+ // Secondary soft reflection near the opposite rim simulates a curved gel surface.
+ if(!matte){
+  ctx.save();ctx.translate(cx+w*.62,tip+len*.61);ctx.scale(w*.13,len*.24);
+  const rim=ctx.createRadialGradient(0,0,0,0,0,1);
+  rim.addColorStop(0,'rgba(255,245,240,.21)');rim.addColorStop(1,'rgba(255,245,240,0)');
+  ctx.fillStyle=rim;ctx.fillRect(-1,-1,2,2);ctx.restore();
  }
  if(s.finish==='glitter')for(let i=0;i<42;i++){
   ctx.fillStyle=i%2?'rgba(255,255,255,.55)':'rgba(243,204,153,.65)';

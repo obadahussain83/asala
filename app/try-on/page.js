@@ -12,7 +12,7 @@ const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/han
 const WASM='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm';
 
 export default function Studio(){
- const [mode,setMode]=useState('idle'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[count,setCount]=useState(0),[color,setColor]=useState(COLORS[0][1]),[shape,setShape]=useState('almond'),[finish,setFinish]=useState('gloss'),[length,setLength]=useState(.60),[width,setWidth]=useState(1),[finger,setFinger]=useState(-1),[perFinger,setPerFinger]=useState({}),[offsets,setOffsets]=useState({}),[manual,setManual]=useState(false),[manualBase,setManualBase]=useState(null);
+ const [mode,setMode]=useState('idle'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[count,setCount]=useState(0),[color,setColor]=useState(COLORS[0][1]),[shape,setShape]=useState('almond'),[finish,setFinish]=useState('gloss'),[length,setLength]=useState(.85),[width,setWidth]=useState(1),[finger,setFinger]=useState(-1),[perFinger,setPerFinger]=useState({}),[offsets,setOffsets]=useState({}),[manual,setManual]=useState(false),[manualBase,setManualBase]=useState(null);
  const canvas=useRef(null),video=useRef(null),stream=useRef(null),frame=useRef(0),detector=useRef(null),source=useRef(null),points=useRef([]),active=useRef(true),generation=useRef(0),drag=useRef(null),file=useRef(null),settings=useRef(null);
  settings.current={color,shape,finish,length,width,perFinger,offsets};
  function stop(){generation.current++;cancelAnimationFrame(frame.current);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(video.current)video.current.srcObject=null;}
