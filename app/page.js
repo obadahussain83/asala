@@ -13,7 +13,7 @@ function Card({data,preview=false}){
  return <section className="loyalty loyalty-premium loyalty-signature prive-card">
  <div className="signature-hero">
  <div className="prive-photo" aria-hidden="true"/>
- <svg className="prive-ribbon" viewBox="0 0 600 300" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="ribbon-foil"><stop stopColor="#a46e63"/><stop offset=".5" stopColor="#f5d4b3"/><stop offset="1" stopColor="#81535a"/></linearGradient></defs><path d="M-20 165 C160 225 250 340 620 135 L620 330 H-20Z" fill="#28141f" fillOpacity=".66"/><path d="M-20 165 C160 225 250 340 620 135" fill="none" stroke="url(#ribbon-foil)" strokeWidth="1.5"/></svg>
+ <svg className="prive-ribbon" viewBox="0 0 600 300" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="ribbon-foil"><stop stopColor="#a46e63"/><stop offset=".5" stopColor="#f5d4b3"/><stop offset="1" stopColor="#81535a"/></linearGradient></defs><path d="M-20 180 C125 255 205 290 620 282 L620 330 H-20Z" fill="#28141f" fillOpacity=".22"/><path d="M-20 180 C125 255 205 290 620 282" fill="none" stroke="url(#ribbon-foil)" strokeWidth="1.5"/></svg>
  <div className="signature-heading"><div className="signature-wordmark"><strong>ENAS NAILS</strong><small>— PRIVÉ CLUB —</small></div><div className="prive-monogram" aria-hidden="true"><span>E</span><i>N</i></div></div>
  <div className="prive-member"><span className="signature-badge"><i/> {preview?'بطاقة تجريبية':'عضوية الولاء'}</span><div className="loyalty-identity"><small>عضوية خاصة باسم</small><div className="cardname">{data.name}</div></div><div className="prive-member-label">SIGNATURE MEMBER</div></div>
  </div>
