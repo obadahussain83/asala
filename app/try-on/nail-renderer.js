@@ -7,9 +7,10 @@ export function anchors(landmarks,w,h){
   const a=hand[tip],b=hand[joint],dx=(a.x-b.x)*w,dy=(a.y-b.y)*h,d=Math.hypot(dx,dy);
   if(d<2)return null;
   const ux=dx/d,uy=dy/d,palm=distance(hand[5],hand[17],w,h);
-  const base=d*(i===0?.87:1);
-  const width=clamp(d*[.59,.56,.59,.55,.51][i],3,Math.max(4,palm*[.26,.22,.23,.22,.17][i]));
-  return {id:hi*5+i,finger:i,x:a.x*w-ux*base*.59,y:a.y*h-uy*base*.59,angle:Math.atan2(dy,dx)+Math.PI/2,width,base};
+  // The base is the natural nail bed, not the whole distal phalanx.
+  const base=d*[.72,.74,.75,.73,.70][i];
+  const width=clamp(d*[.69,.64,.66,.63,.58][i],3,Math.max(4,palm*[.29,.235,.25,.235,.19][i]));
+  return {id:hi*5+i,finger:i,x:a.x*w-ux*base,y:a.y*h-uy*base,angle:Math.atan2(dy,dx)+Math.PI/2,width,base};
  }).filter(Boolean));
 }
 // Adaptive damping suppresses small tracking jitter without delaying large movements.
@@ -24,23 +25,31 @@ export function smoothAnchors(previous,next){
   return {...a,x:lerp(old.x,a.x),y:lerp(old.y,a.y),angle:old.angle+delta*k,width:lerp(old.width,a.width),base:lerp(old.base,a.base)};
  });
 }
-function pathNail(ctx,w,l,shape){
- const a=w/2,b=Math.min(l*.11,w*.19);
- ctx.beginPath();ctx.moveTo(-a*.82,0);
- ctx.bezierCurveTo(-a*.65,b,a*.65,b,a*.82,0);
- ctx.quadraticCurveTo(a, -l*.08,a,-l*.2);
+function pathNail(ctx,w,l,shape,bed){
+ const a=w/2, shoulder=Math.min(bed*.78,l*.76), tip=Math.max(shoulder+1,l);
+ // The cuticle and sidewalls stay anatomically consistent for every shape;
+ // only the free edge changes as the customer chooses a shape or length.
+ ctx.beginPath();ctx.moveTo(-a*.78,-bed*.035);
+ ctx.bezierCurveTo(-a*.52,bed*.065,a*.52,bed*.065,a*.78,-bed*.035);
+ ctx.bezierCurveTo(a*.97,-bed*.13,a,-bed*.36,a,-shoulder);
  if(shape==='square'){
-  ctx.lineTo(a*.99,-l*.87);ctx.quadraticCurveTo(a*.97,-l,a*.72,-l);ctx.lineTo(-a*.72,-l);ctx.quadraticCurveTo(-a*.97,-l,-a*.99,-l*.87);
+  ctx.lineTo(a*.98,-tip+w*.12);ctx.quadraticCurveTo(a*.98,-tip,a*.78,-tip);
+  ctx.lineTo(-a*.78,-tip);ctx.quadraticCurveTo(-a*.98,-tip,-a*.98,-tip+w*.12);
+  ctx.lineTo(-a,-shoulder);
  }else if(shape==='coffin'){
-  ctx.quadraticCurveTo(a*.86,-l*.6,a*.65,-l*.94);ctx.quadraticCurveTo(a*.60,-l,a*.44,-l);ctx.lineTo(-a*.44,-l);ctx.quadraticCurveTo(-a*.60,-l,-a*.65,-l*.94);ctx.quadraticCurveTo(-a*.86,-l*.6,-a,-l*.2);
+  ctx.bezierCurveTo(a*.99,-shoulder,a*.72,-tip*.91,a*.57,-tip);
+  ctx.lineTo(-a*.57,-tip);ctx.bezierCurveTo(-a*.72,-tip*.91,-a*.99,-shoulder,-a,-shoulder);
  }else if(shape==='stiletto'){
-  ctx.bezierCurveTo(a*.94,-l*.45,a*.30,-l*.86,a*.04,-l*.99);ctx.quadraticCurveTo(0,-l*1.01,-a*.04,-l*.99);ctx.bezierCurveTo(-a*.30,-l*.86,-a*.94,-l*.45,-a,-l*.2);
+  ctx.bezierCurveTo(a*.86,-shoulder,a*.23,-tip*.95,0,-tip);
+  ctx.bezierCurveTo(-a*.23,-tip*.95,-a*.86,-shoulder,-a,-shoulder);
  }else if(shape==='almond'){
-  ctx.bezierCurveTo(a*.98,-l*.55,a*.55,-l*.98,0,-l);ctx.bezierCurveTo(-a*.55,-l*.98,-a*.98,-l*.55,-a,-l*.2);
+  ctx.bezierCurveTo(a*.88,-shoulder,a*.45,-tip,0,-tip);
+  ctx.bezierCurveTo(-a*.45,-tip,-a*.88,-shoulder,-a,-shoulder);
  }else{
-  ctx.bezierCurveTo(a*.99,-l*.73,a*.82,-l,0,-l);ctx.bezierCurveTo(-a*.82,-l,-a*.99,-l*.73,-a,-l*.2);
+  ctx.bezierCurveTo(a,-tip*.96,a*.57,-tip,0,-tip);
+  ctx.bezierCurveTo(-a*.57,-tip,-a,-tip*.96,-a,-shoulder);
  }
- ctx.quadraticCurveTo(-a,-l*.08,-a*.82,0);ctx.closePath();
+ ctx.bezierCurveTo(-a,-bed*.36,-a*.97,-bed*.13,-a*.78,-bed*.035);ctx.closePath();
 }
 const samplers=new WeakMap();
 function sampleFrame(canvas,source){
@@ -48,13 +57,13 @@ function sampleFrame(canvas,source){
   let s=samplers.get(canvas);
   if(!s){const c=document.createElement('canvas');s={c,ctx:c.getContext('2d',{willReadFrequently:true}),at:-Infinity};samplers.set(canvas,s);}
   const now=performance.now();
-  if(s.source!==source||s.w!==canvas.width||s.h!==canvas.height||now-s.at>85){
-   const scale=Math.min(1,320/Math.max(canvas.width,canvas.height));
+  if(s.source!==source||s.w!==canvas.width||s.h!==canvas.height||now-s.at>35){
+   const scale=Math.min(1,640/Math.max(canvas.width,canvas.height));
    s.c.width=Math.max(1,Math.round(canvas.width*scale));s.c.height=Math.max(1,Math.round(canvas.height*scale));
    s.ctx.drawImage(source,0,0,s.c.width,s.c.height);s.data=s.ctx.getImageData(0,0,s.c.width,s.c.height).data;
    Object.assign(s,{source,w:canvas.width,h:canvas.height,at:now});
   }
-  return (x,y)=>{
+  const sample=(x,y)=>{
    const ix=clamp(Math.round(x/s.w*s.c.width),0,s.c.width-1),iy=clamp(Math.round(y/s.h*s.c.height),0,s.c.height-1);
    const values=[];
    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
@@ -62,14 +71,60 @@ function sampleFrame(canvas,source){
     values.push(s.data[p]*.2126+s.data[p+1]*.7152+s.data[p+2]*.0722);
    }return values.sort((a,b)=>a-b)[4];
   };
+  sample.rgb=(x,y)=>{
+   const ix=clamp(Math.round(x/s.w*s.c.width),0,s.c.width-1),iy=clamp(Math.round(y/s.h*s.c.height),0,s.c.height-1);
+   const p=(iy*s.c.width+ix)*4;return [s.data[p],s.data[p+1],s.data[p+2]];
+  };
+  return sample;
  }catch{return ()=>145;}
+}
+// Refine the landmark estimate against the real finger silhouette. Require
+// two clear edges and consistent cross-sections; otherwise retain the model.
+export function refineAnchors(canvas,source,points){
+ if(!points.length)return points;
+ const sample=sampleFrame(canvas,source),rgb=sample.rgb;
+ if(!rgb)return points;
+ const diff=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+ return points.map(a=>{
+  if(a.width<9)return a;
+  const cos=Math.cos(a.angle),sin=Math.sin(a.angle);
+  const at=(x,y)=>rgb(a.x+x*cos-y*sin,a.y+x*sin+y*cos);
+  const rows=[.32,.48,.62].map(t=>{
+   const y=-a.base*t,center=at(0,y);
+   const edge=sign=>{
+    let best=null;
+    for(let r=.36;r<=.93;r+=.055){
+     const x=sign*r*a.width,step=sign*Math.max(1.4,a.width*.085);
+     const inside=at(x-step,y),outside=at(x+step,y);
+     const contrast=diff(inside,outside),departure=diff(center,outside)-diff(center,inside);
+     const score=contrast+departure*.65-Math.abs(r-.56)*18;
+     if(contrast>=19&&departure>=9&&diff(center,inside)<55&&(!best||score>best.score))best={x,score};
+    }
+    return best;
+   };
+   const left=edge(-1),right=edge(1);
+   if(!left||!right)return null;
+   const width=right.x-left.x,mid=(left.x+right.x)/2;
+   if(width<a.width*.78||width>a.width*1.52||Math.abs(mid)>a.width*.22)return null;
+   return {width,mid,t};
+  }).filter(Boolean);
+  if(rows.length<2)return a;
+  const widths=rows.map(r=>r.width).sort((x,y)=>x-y);
+  if(widths[widths.length-1]>widths[0]*1.32)return a;
+  const mid=clamp(rows.reduce((sum,r)=>sum+r.mid,0)/rows.length,-a.width*.19,a.width*.19);
+  const width=clamp(widths[Math.floor(widths.length/2)]*.86,a.width*.84,a.width*1.24);
+  // Conservative rotation correction reduces sideways drift of index/middle.
+  const first=rows[0],last=rows[rows.length-1];
+  const correction=clamp(Math.atan2(last.mid-first.mid,(last.t-first.t)*a.base),-.12,.12);
+  return {...a,x:a.x+cos*mid*.8,y:a.y+sin*mid*.8,width:a.width*.22+width*.78,angle:a.angle+correction*.55};
+ });
 }
 function tone(hex,amount){
  const v=parseInt(hex.slice(1),16);
  return 'rgb('+[v>>16,(v>>8)&255,v&255].map(c=>Math.round(clamp(c*amount,0,255))).join(',')+')';
 }
 function drawNail(ctx,a,s,sample,lighting){
- const c=s.perFinger[a.finger]||s.color,w=a.width*s.width,l=a.base*(.79+s.length*.68)*(a.finger===0?.91:1);
+ const c=s.perFinger[a.finger]||s.color,w=a.width*s.width,l=a.base*(1+Math.max(0,s.length-.12)*.55);
  const local=(x,y)=>sample(a.x+x*Math.cos(a.angle)-y*Math.sin(a.angle),a.y+x*Math.sin(a.angle)+y*Math.cos(a.angle));
  // Read inside the finger, away from the bright background at the fingertip.
  const skin=[local(0,a.base*.15),local(0,a.base*.29),local(0,a.base*.43),local(-w*.12,a.base*.25),local(w*.12,a.base*.25)].sort((a,b)=>a-b)[2];
@@ -81,15 +136,15 @@ function drawNail(ctx,a,s,sample,lighting){
  const matte=s.finish==='matte',french=s.finish==='french';
  ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.angle);
  // A thin contact shadow at the cuticle, not a dark sticker outline.
- ctx.save();ctx.shadowColor='rgba(38,15,18,0.17)';ctx.shadowBlur=Math.max(.7,w*.075);ctx.shadowOffsetY=w*.035;ctx.fillStyle=tone(french?'#e3b7ae':c,exposure*.88);pathNail(ctx,w,l,s.shape);ctx.fill();ctx.restore();
- pathNail(ctx,w,l,s.shape);ctx.clip();
+ ctx.save();ctx.shadowColor='rgba(38,15,18,0.12)';ctx.shadowBlur=Math.max(.5,w*.045);ctx.shadowOffsetY=w*.02;ctx.fillStyle=tone(french?'#e3b7ae':c,exposure*.88);pathNail(ctx,w,l,s.shape,a.base);ctx.fill();ctx.restore();
+ pathNail(ctx,w,l,s.shape,a.base);ctx.clip();
  const main=french?'#e3b7ae':c;
  const body=ctx.createLinearGradient(-w/2,0,w/2,0);
- body.addColorStop(0,tone(main,exposure*(.79-light*.10)));
+ body.addColorStop(0,tone(main,exposure*(.88-light*.10)));
  body.addColorStop(.26,tone(main,exposure*(.98-light*.10)));
  body.addColorStop(.52,tone(main,exposure*1.045));
  body.addColorStop(.80,tone(main,exposure*(.96+light*.10)));
- body.addColorStop(1,tone(main,exposure*(.78+light*.12)));
+ body.addColorStop(1,tone(main,exposure*(.86+light*.12)));
  ctx.fillStyle=body;ctx.fillRect(-w,-l-2,w*2,l+w);
  if(french){ctx.fillStyle=tone(c,exposure);ctx.beginPath();ctx.moveTo(-w,-l-1);ctx.lineTo(w,-l-1);ctx.lineTo(w,-l*.79);ctx.quadraticCurveTo(0,-l*.57,-w,-l*.79);ctx.fill();}
  // A curved broad reflection follows the measured side lighting and fades at both ends.
@@ -99,9 +154,19 @@ function drawNail(ctx,a,s,sample,lighting){
  gloss.addColorStop(0,'rgba(255,255,255,'+((matte?.025:.21)*Math.min(1,exposure*exposure))+')');
  gloss.addColorStop(.35,'rgba(255,255,255,'+((matte?.012:.085)*Math.min(1,exposure*exposure))+')');
  gloss.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=gloss;ctx.fillRect(-1,-1,2,2);ctx.restore();
+ // Narrow soft specular reflection follows the curved plate, rather than
+ // painting a uniform white sticker; matte keeps only the diffuse highlight.
+ if(!matte){
+  ctx.save();ctx.translate(hx-w*.035,-l*.48);ctx.rotate(-.045+light*.12);ctx.scale(w*.075,l*.31);
+  const shine=ctx.createRadialGradient(0,0,0,0,0,1);
+  shine.addColorStop(0,'rgba(255,255,255,'+(.48*Math.min(1,exposure))+')');
+  shine.addColorStop(.3,'rgba(255,255,255,'+(.28*Math.min(1,exposure))+')');
+  shine.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=shine;ctx.fillRect(-1,-1,2,2);ctx.restore();
+ }
  if(s.finish==='glitter'){for(let i=0;i<36;i++){const x=Math.sin(i*37.3+a.finger)*w*.48,y=-((i*17)%43)/43*l;ctx.fillStyle=i%2?tone('#ffffff',exposure*.92):tone('#edc78d',exposure*.90);ctx.beginPath();ctx.arc(x,y,Math.max(.35,w*.017),0,Math.PI*2);ctx.fill();}}
  const cuticle=ctx.createLinearGradient(0,-l*.23,0,w*.2);
- cuticle.addColorStop(0,'rgba(40,16,24,0)');cuticle.addColorStop(.75,'rgba(40,16,24,.055)');cuticle.addColorStop(1,'rgba(40,16,24,.19)');ctx.fillStyle=cuticle;ctx.fillRect(-w,-l*.23,w*2,l*.23+w*.2);
+ cuticle.addColorStop(0,'rgba(40,16,24,0)');cuticle.addColorStop(.75,'rgba(40,16,24,.055)');cuticle.addColorStop(1,'rgba(40,16,24,.12)');ctx.fillStyle=cuticle;ctx.fillRect(-w,-l*.23,w*2,l*.23+w*.2);
  ctx.restore();
 }
 const lightingCache=new WeakMap();
