@@ -33,7 +33,10 @@ export function smoothAnchors(previous,next){
   const delta=Math.atan2(Math.sin(a.angle-old.angle),Math.cos(a.angle-old.angle));
   if(shift>a.base*1.8||Math.abs(delta)>1.2)return a;
   const k=clamp(.26+shift/Math.max(a.base,1)*.95,.26,.95),lerp=(x,y)=>x+(y-x)*k;
-  return {...a,x:lerp(old.x,a.x),y:lerp(old.y,a.y),angle:old.angle+delta*k,width:lerp(old.width,a.width),base:lerp(old.base,a.base),visibility:lerp(old.visibility??1,a.visibility??1),projection:lerp(old.projection??1,a.projection??1)};
+  const mask=a.mask&&old.mask&&old.mask.length===a.mask.length
+   ?a.mask.map((v,i)=>({x:lerp(old.mask[i].x,v.x),y:lerp(old.mask[i].y,v.y)})):a.mask;
+  const missed=a.mask?0:(old.missed||0)+1;
+  return {...a,x:lerp(old.x,a.x),y:lerp(old.y,a.y),angle:old.angle+delta*k,width:lerp(old.width,a.width),base:lerp(old.base,a.base),visibility:lerp(old.visibility??1,a.visibility??1),projection:lerp(old.projection??1,a.projection??1),mask:mask||(!a.mask&&missed<3?old.mask:null),missed};
  });
 }
 function pathNail(ctx,w,l,shape,bed){
@@ -69,7 +72,7 @@ function sampleFrame(canvas,source){
   if(!s){const c=document.createElement('canvas');s={c,ctx:c.getContext('2d',{willReadFrequently:true}),at:-Infinity};samplers.set(canvas,s);}
   const now=performance.now();
   if(s.source!==source||s.w!==canvas.width||s.h!==canvas.height||now-s.at>35){
-   const scale=Math.min(1,640/Math.max(canvas.width,canvas.height));
+   const scale=Math.min(1,900/Math.max(canvas.width,canvas.height));
    s.c.width=Math.max(1,Math.round(canvas.width*scale));s.c.height=Math.max(1,Math.round(canvas.height*scale));
    s.ctx.drawImage(source,0,0,s.c.width,s.c.height);s.data=s.ctx.getImageData(0,0,s.c.width,s.c.height).data;
    Object.assign(s,{source,w:canvas.width,h:canvas.height,at:now});
@@ -89,46 +92,128 @@ function sampleFrame(canvas,source){
   return sample;
  }catch{return ()=>145;}
 }
-// Refine the landmark estimate against the real finger silhouette. Require
-// two clear edges and consistent cross-sections; otherwise retain the model.
+// Estimate a nail contour from the original camera pixels in an oriented ROI.
+// Landmarks provide a search window only; each boundary point is chosen from
+// image evidence. Reject ambiguous patches instead of painting on skin.
+export function detectNailContour(a,rgb){
+ if(a.width<7||a.base<7||(a.visibility??1)<.22)return null;
+ const co=Math.cos(a.angle),si=Math.sin(a.angle);
+ const at=(x,y)=>rgb(a.x+x*a.width*co-y*a.base*si,a.y+x*a.width*si+y*a.base*co);
+ const feature=p=>[(p[0]*.299+p[1]*.587+p[2]*.114)*.78,(p[0]-p[1])*.95,(p[2]-p[1])*1.1];
+ const diff=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]);
+ const get=(x,y)=>feature(at(x,y));
+ const mean=ps=>ps[0].map((_,i)=>ps.reduce((n,p)=>n+p[i],0)/ps.length);
+ const skin=mean([get(-.20,.20),get(.20,.20),get(0,.32)]);
+ const seed=mean([get(0,-.48),get(-.14,-.55),get(.14,-.55),get(0,-.70)]);
+ const separation=diff(seed,skin),N=32,cy=-.52,rx=.5,ry=.52;
+ const ray=(i,r)=>{const t=i*Math.PI*2/N;return {x:Math.cos(t)*rx*r,y:cy+Math.sin(t)*ry*r}};
+ const candidates=[];
+ for(let i=0;i<N;i++){
+  const row=[],t=i*Math.PI*2/N,tip=Math.sin(t)<-.66;
+  for(let r=.64;r<=1.39;r+=.055){
+   const u=ray(i,r-.10),v=ray(i,r+.10),m=ray(i,r-.23);
+   const inside=get(u.x,u.y),outside=get(v.x,v.y),deeper=get(m.x,m.y);
+   const edge=diff(inside,outside),coherent=diff(deeper,outside)-diff(deeper,inside);
+   const likeness=diff(outside,seed)-diff(inside,seed);
+   const skinEvidence=diff(inside,skin)-diff(outside,skin);
+   // At the free edge the outside can be the background, not skin.
+   const score=edge*.75+coherent*.28+clamp(likeness,-24,24)*.29+
+     (tip?0:clamp(skinEvidence,-20,20)*.22)-Math.abs(r-1)*13;
+   row.push({r,score,edge,coherent,likeness});
+  }
+  candidates.push(row);
+ }
+ // Dynamic programming with a circular smoothness constraint. This stops
+ // individual strong background edges from pulling the mask off the nail.
+ const M=candidates[0].length,penalty=4.5;
+ let best=null;
+ for(let start=0;start<M;start++){
+  let prev=Array(M).fill(-Infinity);prev[start]=candidates[0][start].score;
+  const back=[];
+  for(let i=1;i<N;i++){
+   const next=Array(M).fill(-Infinity),from=Array(M).fill(-1);
+   for(let j=0;j<M;j++)for(let k=Math.max(0,j-3);k<=Math.min(M-1,j+3);k++){
+    const v=prev[k]+candidates[i][j].score-penalty*Math.abs(k-j);
+    if(v>next[j]){next[j]=v;from[j]=k;}
+   }
+   prev=next;back.push(from);
+  }
+  for(let end=Math.max(0,start-3);end<=Math.min(M-1,start+3);end++){
+   const score=prev[end]-penalty*Math.abs(end-start);
+   if(!best||score>best.score){
+    let j=end;const ids=[j];
+    for(let i=N-2;i>=0;i--){j=back[i][j];ids.push(j);}
+    best={score,ids:ids.reverse()};
+   }
+  }
+ }
+ if(!best)return null;
+ const chosen=best.ids.map((j,i)=>candidates[i][j]);
+ const supported=chosen.filter(v=>v.edge>=9&&v.coherent>=1).length;
+ const strong=chosen.filter(v=>v.edge>=16&&v.likeness>=4).length;
+ const root=chosen.slice(5,12).filter(v=>v.edge>=8&&v.coherent>=1).length;
+ // A uniform patch or fingertip silhouette alone is not enough evidence.
+ if(supported<13||strong<5||root<2||(separation<5&&strong<9))return null;
+ const radii=chosen.map(v=>v.r);
+ const contour=radii.map((r,i)=>ray(i,(radii[(i+N-1)%N]+2*r+radii[(i+1)%N])/4));
+ return {mask:contour,confidence:clamp((supported+strong*.5)/N,0,1)};
+}
 export function refineAnchors(canvas,source,points){
  if(!points.length)return points;
- const sample=sampleFrame(canvas,source),rgb=sample.rgb;
- if(!rgb)return points;
- const diff=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
- return points.map(a=>{
-  if(a.width<9)return a;
-  const cos=Math.cos(a.angle),sin=Math.sin(a.angle);
-  const at=(x,y)=>rgb(a.x+x*cos-y*sin,a.y+x*sin+y*cos);
-  const rows=[.32,.48,.62].map(t=>{
-   const y=-a.base*t,center=at(0,y);
-   const edge=sign=>{
-    let best=null;
-    for(let r=.36;r<=.93;r+=.055){
-     const x=sign*r*a.width,step=sign*Math.max(1.4,a.width*.085);
-     const inside=at(x-step,y),outside=at(x+step,y);
-     const contrast=diff(inside,outside),departure=diff(center,outside)-diff(center,inside);
-     const score=contrast+departure*.65-Math.abs(r-.56)*18;
-     if(contrast>=19&&departure>=9&&diff(center,inside)<55&&(!best||score>best.score))best={x,score};
-    }
-    return best;
-   };
-   const left=edge(-1),right=edge(1);
-   if(!left||!right)return null;
-   const width=right.x-left.x,mid=(left.x+right.x)/2;
-   if(width<a.width*.78||width>a.width*1.52||Math.abs(mid)>a.width*.22)return null;
-   return {width,mid,t};
-  }).filter(Boolean);
-  if(rows.length<2)return a;
-  const widths=rows.map(r=>r.width).sort((x,y)=>x-y);
-  if(widths[widths.length-1]>widths[0]*1.32)return a;
-  const mid=clamp(rows.reduce((sum,r)=>sum+r.mid,0)/rows.length,-a.width*.19,a.width*.19);
-  const width=clamp(widths[Math.floor(widths.length/2)]*.76,a.width*.78,a.width*1.16);
-  // Conservative rotation correction reduces sideways drift of index/middle.
-  const first=rows[0],last=rows[rows.length-1];
-  const correction=clamp(Math.atan2(last.mid-first.mid,(last.t-first.t)*a.base),-.12,.12);
-  return {...a,x:a.x+cos*mid*.8,y:a.y+sin*mid*.8,width:a.width*.22+width*.78,angle:a.angle+correction*.55};
- });
+ const rgb=sampleFrame(canvas,source).rgb;
+ if(!rgb)return points.map(a=>({...a,mask:null}));
+ return points.map(a=>{const found=detectNailContour(a,rgb);return {...a,mask:found?.mask||null,confidence:found?.confidence||0};});
+}
+function contourPath(ctx,a){
+ const p=a.mask.map(v=>({x:v.x*a.width,y:v.y*a.base})),n=p.length;
+ ctx.beginPath();
+ ctx.moveTo((p[n-1].x+p[0].x)/2,(p[n-1].y+p[0].y)/2);
+ for(let i=0;i<n;i++){const u=p[i],v=p[(i+1)%n];ctx.quadraticCurveTo(u.x,u.y,(u.x+v.x)/2,(u.y+v.y)/2);}
+ ctx.closePath();
+}
+function drawDetectedNail(ctx,a,s,sample,lighting){
+ const c=s.perFinger[a.finger]||s.color,matte=s.finish==='matte',french=s.finish==='french';
+ const w=a.width,l=a.base;
+ // Optional extensions are limited to the free-edge side; the actual nail
+ // bed remains covered irrespective of the selected extension shape.
+ if(s.shape!=='natural'&&s.length>.35){
+  const distal=Math.min(...a.mask.map(v=>v.y))*l;
+  ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.angle);
+  ctx.beginPath();ctx.rect(-w*2,-l*3,w*4,Math.max(0,l*3+distal+l*.13));ctx.clip();
+  ctx.rotate(-a.angle);ctx.translate(-a.x,-a.y);
+  drawNail(ctx,a,s,sample,lighting);ctx.restore();
+ }
+ ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.angle);
+ contourPath(ctx,a);ctx.clip();
+ const minY=Math.min(...a.mask.map(v=>v.y))*l,maxY=Math.max(...a.mask.map(v=>v.y))*l;
+ const range=maxY-minY;
+ const main=french?'#e3b7ae':c;
+ // Color blend replaces chroma while retaining the camera's real shadows,
+ // skin-adjacent texture, and original specular detail within the mask.
+ ctx.globalCompositeOperation='color';ctx.fillStyle=main;
+ ctx.fillRect(-w*2,minY-2,w*4,range+4);
+ ctx.globalCompositeOperation='source-over';
+ const local=(x,y)=>sample(a.x+x*Math.cos(a.angle)-y*Math.sin(a.angle),a.y+x*Math.sin(a.angle)+y*Math.cos(a.angle));
+ const original=local(0,-l*.5),light=clamp(.40+.64*original/160,.50,1.13);
+ const base=ctx.createLinearGradient(-w*.65,0,w*.65,0);
+ base.addColorStop(0,tone(main,light*.76));base.addColorStop(.48,tone(main,light*1.03));base.addColorStop(1,tone(main,light*.82));
+ const v=parseInt(main.slice(1),16),brightness=((v>>16)+((v>>8)&255)+(v&255))/3;
+ ctx.globalAlpha=brightness<45||brightness>215?.68:.36;
+ ctx.fillStyle=base;ctx.fillRect(-w*2,minY-2,w*4,range+4);ctx.globalAlpha=1;
+ if(french){
+  ctx.fillStyle=tone(c,light);ctx.beginPath();ctx.moveTo(-w,minY-2);ctx.lineTo(w,minY-2);ctx.lineTo(w,minY+range*.22);ctx.quadraticCurveTo(0,minY+range*.37,-w,minY+range*.22);ctx.closePath();ctx.fill();
+ }
+ // Reflections are weak and follow the measured illumination rather than
+ // replacing the source nail with a solid, brightly lit sticker.
+ if(!matte){
+  const side=clamp((local(w*.19,-l*.5)-local(-w*.19,-l*.5))/100,-.35,.35);
+  ctx.save();ctx.translate(w*(-.13+side),minY+range*.46);ctx.scale(w*.10,range*.34);
+  const g=ctx.createRadialGradient(0,0,0,0,0,1);
+  g.addColorStop(0,'rgba(255,255,255,.30)');g.addColorStop(.45,'rgba(255,255,255,.13)');g.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+ }
+ if(s.finish==='glitter'){for(let i=0;i<30;i++){ctx.fillStyle=i%2?'rgba(255,255,255,.65)':'rgba(246,205,148,.7)';ctx.beginPath();ctx.arc(Math.sin(i*37.3+a.finger)*w*.5,minY+(i*17%43)/43*range,Math.max(.35,w*.018),0,Math.PI*2);ctx.fill();}}
+ ctx.restore();
 }
 function tone(hex,amount){
  const v=parseInt(hex.slice(1),16);
@@ -211,5 +296,5 @@ export function paint(canvas,source,points,settings){
  if(!entry||entry.source!==source||!points.length){entry={source,values:new Map()};lightingCache.set(canvas,entry);}
  if(!points.length)return;const sample=sampleFrame(canvas,source);
  for(const id of entry.values.keys())if(!points.some(a=>a.id===id))entry.values.delete(id);
- points.forEach(a=>{const off=settings.offsets[a.id]||{x:0,y:0};drawNail(ctx,{...a,x:a.x+off.x,y:a.y+off.y},settings,sample,entry.values);});
+ points.forEach(a=>{const off=settings.offsets[a.id]||{x:0,y:0};const adjusted={...a,x:a.x+off.x,y:a.y+off.y};if(a.mask)drawDetectedNail(ctx,adjusted,settings,sample,entry.values);else if(a.manual)drawNail(ctx,adjusted,settings,sample,entry.values);});
 }
