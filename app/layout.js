@@ -1,4 +1,5 @@
 import './globals.css';
+import './prive.css';
 const title='Enas Nails | بطاقة الولاء الرقمية';
 const description='جمالك يستحق المكافأة ♡ اجمعي ختماً مع كل زيارة إلى Enas Nails، وبعد 6 أختام احصلي على خصم 30%. بطاقتكِ الرقمية دائماً معكِ.';
 const preview={url:'/social-photo.jpg',width:1200,height:630,alt:'Enas Nails — 6 visits, 30% off',type:'image/jpeg'};
