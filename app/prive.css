@@ -36,7 +36,6 @@
 .prive-shell .member-wallet,.prive-shell .prive-card{grid-template-columns:minmax(0,1fr);min-width:0}.prive-card .signature-hero{width:100%;min-width:0}.prive-card .signature-heading,.prive-card .prive-member{min-width:0}
 
 /* Quick access to the existing member QR. */
-.prive-bottom .prive-qr-tab{display:grid;justify-items:center;align-content:center;gap:4px;min-height:49px;padding:4px 0;border:0!important;border-radius:13px;background:radial-gradient(ellipse at 50% 15%,#a6698055,transparent 85%)!important;color:#ffdfcf!important;font-size:10px;line-height:1.3}
 .prive-shell .qr-expand,.prive-shell .account-qr-link{display:flex;justify-content:center;align-items:center;gap:9px;min-height:44px;border-radius:12px;margin-top:8px;background:#49303b!important;color:#f2d4c5!important;border:1px solid #946b6d80!important}
 .prive-shell .account-qr-link{width:100%;justify-content:space-between;margin:8px 0 16px;padding:12px}.account-qr-link span:nth-child(2){flex:1;text-align:right}
 .qr-expand svg,.account-qr-link svg{width:22px;height:22px;flex:none}
@@ -47,10 +46,39 @@
 .prive-qr-inner .qr-large{background:white;padding:8px;border-radius:17px;width:min(100%,296px);aspect-ratio:1;display:grid;place-items:center}
 .prive-qr-inner .qr-large img{display:block;width:100%;height:auto;max-width:280px;image-rendering:pixelated}
 .prive-qr-inner>button:last-child{width:100%;min-height:44px}.prive-qr-inner small{font-size:11px;color:#d3b5b2}
-@media(max-width:360px){.prive-bottom .prive-qr-tab{font-size:9px}}
+
 
 /* Dedicated account screen. */
 .prive-account .account-title{display:flex;align-items:center;gap:13px}.account-title>a{width:42px;height:42px;border:1px solid #89616b88;border-radius:14px;display:grid;place-items:center;font-size:29px;color:#f0c6b3;transform:rotate(180deg)}.account-title h1{font-size:27px;color:#f5d9c7}
 .account-profile{display:flex;align-items:center;gap:15px;position:relative;overflow:hidden;padding:22px;border:1px solid #b2857766;border-radius:23px;background:radial-gradient(ellipse at 0% 0%,#75415388,transparent 75%),linear-gradient(135deg,#4a2638,#24141f);box-shadow:0 10px 30px #0003}.account-avatar{flex:none;width:62px;height:62px;border-radius:50%;background:#d9a68b12;border:1px solid #d9a68b88;display:grid;place-items:center;color:#efc4ad}.account-avatar svg{width:32px;height:32px}.account-profile h2{font-size:25px;color:#f9e1d1;overflow-wrap:anywhere}.account-profile>div:nth-child(2){min-width:0;flex:1}.account-profile small{color:#dfb8ac}.account-profile>div>span{font:9px/1.6 Arial,sans-serif;letter-spacing:1.7px;color:#dfb9a6}.account-profile-sparkle{position:absolute;left:18px;top:11px;color:#e4b28f55;font-size:40px;pointer-events:none}
 .prive-shell .account-menu{padding:8px 15px;display:grid;gap:0}.prive-shell .account-menu-row{display:flex;align-items:center;gap:13px;min-height:55px;border:0;border-bottom:1px solid #865a6444;border-radius:0;color:#f6dfd4;background:transparent!important;padding:9px 3px;text-align:right;font-size:14px;font-weight:600;width:100%}.account-menu-row:last-child{border-bottom:0}.account-menu-row svg{box-sizing:content-box;width:21px;height:21px;padding:8px;border-radius:12px;background:#a7738522;color:#efc0a6;flex:none}.account-menu-row span{flex:1}.account-menu-row b{font-weight:400;font-size:23px;color:#c399a0}.account-personal>div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #80545c44}.account-personal strong{color:#f4d4c0;overflow-wrap:anywhere}.account-personal p{margin-top:12px}.prive-shell .account-logout{background:#49242e!important;color:#f7a4ad!important;border:1px solid #ae687455!important;min-height:47px}.prive-desktop-account{color:#f1c6b1}
 @media(max-width:700px){.prive-desktop-account{display:none}.account-profile{padding:18px}.account-profile h2{font-size:23px}.prive-shell .account-menu-row{font-size:13px}}
+
+/* Consistent mobile navigation: one active destination, safe-area spacing. */
+@media(max-width:700px){
+ .prive-shell:not(.prive-studio){padding-bottom:calc(85px + env(safe-area-inset-bottom,0px))}
+ .prive-shell .prive-bottom{display:grid;align-items:stretch;z-index:20;gap:4px;padding:8px max(8px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));background:#261821;backdrop-filter:none;box-shadow:0 -6px 24px #0005}
+ .prive-shell .prive-bottom > :is(a,button){appearance:none;display:grid;justify-items:center;align-content:center;gap:5px;width:100%;min-width:0;min-height:57px;margin:0;padding:5px 2px;border:1px solid transparent;border-radius:13px;background:transparent;color:#d7bbba;font-size:11px;font-weight:500;line-height:1.3;box-shadow:none;text-align:center;-webkit-tap-highlight-color:transparent}
+ .prive-shell .prive-bottom > :is(a,button) svg{width:24px;height:24px;color:inherit}
+ .prive-shell .prive-bottom > :is(a,button).current{background:#573343;border-color:#a16d7c66;color:#ffe1d3;font-weight:700}
+ .prive-shell .prive-bottom > button:disabled{opacity:.45;cursor:default}
+ .prive-shell .whatsapp-float{bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+}
+@media(max-width:360px){.prive-shell .prive-bottom > :is(a,button){font-size:10px;gap:4px}}
+
+/* The tab bar occupies its own layout row, never overlays content. */
+@media(max-width:700px){
+ .prive-shell.prive-mobile-layout{display:grid;grid-template-rows:minmax(0,1fr) auto;position:relative;height:100vh;height:100dvh;min-height:0;max-height:100dvh;overflow:hidden;padding-bottom:0}
+ .prive-mobile-layout > .prive-scroll{min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;scroll-padding-top:72px;scroll-padding-bottom:16px;-webkit-overflow-scrolling:touch}
+ .prive-mobile-layout > .prive-scroll > main{min-height:0;padding-bottom:24px}
+ .prive-shell.prive-mobile-layout > .prive-bottom{position:relative;inset:auto;width:100%;min-width:0;align-self:end;box-shadow:none}
+ .prive-mobile-layout .member-qr{scroll-margin-bottom:16px}
+}
+
+/* Keep all five destinations visible before and after session restoration. */
+@media(max-width:700px){
+ .prive-shell .prive-bottom{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+ .prive-shell .prive-bottom > :is(a,button){font-size:10px;padding-inline:1px}
+ .prive-shell .prive-bottom > :is(a,button) svg{width:22px;height:22px}
+}
+@media(max-width:360px){.prive-shell .prive-bottom{gap:2px;padding-inline:4px}.prive-shell .prive-bottom > :is(a,button){font-size:9px}}

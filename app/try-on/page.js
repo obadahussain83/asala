@@ -12,7 +12,7 @@ const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/han
 const WASM='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm';
 
 export default function Studio(){
- const [mode,setMode]=useState('idle'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[count,setCount]=useState(0),[color,setColor]=useState(COLORS[0][1]),[shape,setShape]=useState('almond'),[finish,setFinish]=useState('gloss'),[length,setLength]=useState(.45),[width,setWidth]=useState(1),[finger,setFinger]=useState(-1),[perFinger,setPerFinger]=useState({}),[offsets,setOffsets]=useState({}),[manual,setManual]=useState(false),[manualBase,setManualBase]=useState(null);
+ const [mode,setMode]=useState('idle'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[count,setCount]=useState(0),[color,setColor]=useState(COLORS[0][1]),[shape,setShape]=useState('almond'),[finish,setFinish]=useState('gloss'),[length,setLength]=useState(.30),[width,setWidth]=useState(.94),[finger,setFinger]=useState(-1),[perFinger,setPerFinger]=useState({}),[offsets,setOffsets]=useState({}),[manual,setManual]=useState(false),[manualBase,setManualBase]=useState(null);
  const canvas=useRef(null),video=useRef(null),stream=useRef(null),frame=useRef(0),detector=useRef(null),source=useRef(null),points=useRef([]),active=useRef(true),generation=useRef(0),drag=useRef(null),file=useRef(null),settings=useRef(null);
  settings.current={color,shape,finish,length,width,perFinger,offsets};
  function stop(){generation.current++;cancelAnimationFrame(frame.current);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(video.current)video.current.srcObject=null;}
@@ -38,10 +38,10 @@ export default function Studio(){
    if(!active.current||id!==generation.current){s.getTracks().forEach(t=>t.stop());return;}
    stream.current=s;const v=video.current;v.srcObject=s;await v.play();
    const d=await model('VIDEO');if(!active.current||id!==generation.current)return;
-   size(v.videoWidth,v.videoHeight);setMode('camera');setNotice('وجّهي ظهر يدك نحو الكاميرا وافتحي أصابعك.');let last=-1,lastAt=-Infinity,lastCount=-1;
+   size(v.videoWidth,v.videoHeight);setMode('camera');setNotice('وجّهي ظهر يدك نحو الكاميرا وافتحي أصابعك.');let last=-1,lastAt=-Infinity,lastCount=-1,lastPaint=-1,lastSettings=null;
    const loop=now=>{if(!active.current||id!==generation.current)return;try{
-    if(v.readyState>=2){if(now-lastAt>=40&&last!==v.currentTime){last=v.currentTime;lastAt=now;const r=d.detectForVideo(v,now);points.current=smoothAnchors(points.current,refineAnchors(canvas.current,v,anchors(r.landmarks,canvas.current.width,canvas.current.height)));if(points.current.length!==lastCount){lastCount=points.current.length;setCount(lastCount);}}
-    paint(canvas.current,v,points.current,settings.current);}
+    if(v.readyState>=2){if(now-lastAt>=40&&last!==v.currentTime){last=v.currentTime;lastAt=now;const r=d.detectForVideo(v,now);points.current=smoothAnchors(points.current,refineAnchors(canvas.current,v,anchors(r.landmarks,canvas.current.width,canvas.current.height,r.worldLandmarks)));if(points.current.length!==lastCount){lastCount=points.current.length;setCount(lastCount);}}
+    if(lastPaint!==v.currentTime||lastSettings!==settings.current){paint(canvas.current,v,points.current,settings.current);lastPaint=v.currentTime;lastSettings=settings.current;}}
     frame.current=requestAnimationFrame(loop);
    }catch(e){stop();setMode('idle');setNotice('تعذر تتبع اليد. جربي رفع صورة بدلاً من الكاميرا.');}};
    frame.current=requestAnimationFrame(loop);
@@ -52,7 +52,7 @@ export default function Studio(){
   reset();const id=generation.current;setBusy(true);setNotice('جاري تحديد الأصابع...');const url=URL.createObjectURL(f);
   try{const img=new Image();img.src=url;await img.decode();if(!active.current||id!==generation.current)return;
    size(img.naturalWidth,img.naturalHeight);const copy=document.createElement('canvas');copy.width=canvas.current.width;copy.height=canvas.current.height;copy.getContext('2d').drawImage(img,0,0,copy.width,copy.height);source.current=copy;setMode('photo');paint(canvas.current,copy,[],settings.current);
-   const d=await model('IMAGE');if(!active.current||id!==generation.current)return;const r=d.detect(copy);points.current=refineAnchors(canvas.current,copy,anchors(r.landmarks,copy.width,copy.height));setCount(points.current.length);paint(canvas.current,copy,points.current,settings.current);setNotice(points.current.length?'اسحبي أي ظفر لتعديل مكانه إذا لزم.':'لم يتم التعرف على اليد. اختاري صورة واضحة لظهر اليد مع أصابع متباعدة.');
+   const d=await model('IMAGE');if(!active.current||id!==generation.current)return;const r=d.detect(copy);points.current=refineAnchors(canvas.current,copy,anchors(r.landmarks,copy.width,copy.height,r.worldLandmarks));setCount(points.current.length);paint(canvas.current,copy,points.current,settings.current);setNotice(points.current.length?'اسحبي أي ظفر لتعديل مكانه إذا لزم.':'لم يتم التعرف على اليد. اختاري صورة واضحة لظهر اليد مع أصابع متباعدة.');
   }catch{if(active.current&&id===generation.current)setNotice('تعذر تحليل الصورة. تحققي من الاتصال أو جربي صورة JPG/PNG أخرى.');}finally{URL.revokeObjectURL(url);if(active.current)setBusy(false);}
  }
  function pos(e){const rect=canvas.current.getBoundingClientRect();return {x:(e.clientX-rect.left)*canvas.current.width/rect.width,y:(e.clientY-rect.top)*canvas.current.height/rect.height};}
