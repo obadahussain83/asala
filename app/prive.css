@@ -34,3 +34,17 @@
 @media(max-width:360px){.prive-card .signature-hero{padding:16px 15px;min-height:205px}.prive-card .signature-wordmark strong{font-size:20px}.prive-card .cardname{font-size:26px}}
 
 .prive-shell .member-wallet,.prive-shell .prive-card{grid-template-columns:minmax(0,1fr);min-width:0}.prive-card .signature-hero{width:100%;min-width:0}.prive-card .signature-heading,.prive-card .prive-member{min-width:0}
+
+/* Quick access to the existing member QR. */
+.prive-bottom .prive-qr-tab{display:grid;justify-items:center;align-content:center;gap:4px;min-height:49px;padding:4px 0;border:0!important;border-radius:13px;background:radial-gradient(ellipse at 50% 15%,#a6698055,transparent 85%)!important;color:#ffdfcf!important;font-size:10px;line-height:1.3}
+.prive-shell .qr-expand,.prive-shell .account-qr-link{display:flex;justify-content:center;align-items:center;gap:9px;min-height:44px;border-radius:12px;margin-top:8px;background:#49303b!important;color:#f2d4c5!important;border:1px solid #946b6d80!important}
+.prive-shell .account-qr-link{width:100%;justify-content:space-between;margin:8px 0 16px;padding:12px}.account-qr-link span:nth-child(2){flex:1;text-align:right}
+.qr-expand svg,.account-qr-link svg{width:22px;height:22px;flex:none}
+.prive-qr-dialog{border:1px solid #b18b79;border-radius:26px;width:min(94vw,410px);max-height:90dvh;padding:0;background:#2f1d27;color:#f8e6dc;box-shadow:0 24px 80px #0009;overflow:auto}
+.prive-qr-dialog::backdrop{background:#10090dd9;backdrop-filter:blur(7px)}
+.prive-qr-inner{position:relative;display:grid;justify-items:center;gap:12px;text-align:center;padding:28px 18px 20px}
+.prive-qr-inner h2{font-size:23px;color:#f5d3bb}.prive-qr-inner .qr-close{position:absolute;top:10px;left:10px;border:1px solid #87616e!important;background:#402631!important;font-size:22px;line-height:1;padding:7px 11px}
+.prive-qr-inner .qr-large{background:white;padding:8px;border-radius:17px;width:min(100%,296px);aspect-ratio:1;display:grid;place-items:center}
+.prive-qr-inner .qr-large img{display:block;width:100%;height:auto;max-width:280px;image-rendering:pixelated}
+.prive-qr-inner>button:last-child{width:100%;min-height:44px}.prive-qr-inner small{font-size:11px;color:#d3b5b2}
+@media(max-width:360px){.prive-bottom .prive-qr-tab{font-size:9px}}
