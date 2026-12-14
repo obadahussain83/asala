@@ -44,3 +44,8 @@
 /* Loyalty reset: owner-only action */
 .stamp-reset{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border:1px solid #dfc4c8;border-radius:16px;padding:16px;margin:18px 0;background:#fdf7f8;color:#513541}
 .stamp-reset p{margin:5px 0 0;font-size:.86rem}.stamp-reset .stamp-reset-button{border-color:#c88b96;color:#842f47;background:#fff}.stamp-reset .stamp-reset-button:disabled{opacity:.45}
+
+/* Permanent member removal: distinct from temporary card suspension. */
+.customer-delete-zone{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:18px 0;padding:16px;background:#fff5f5;border:1px solid #e7bcc0;border-radius:16px;color:#8a3040}
+.customer-delete-zone p{margin-top:5px;font-size:13px;color:#81535b;max-width:460px}
+.customer-delete-zone .customer-delete-button{background:#a12d40;color:white;min-height:44px}

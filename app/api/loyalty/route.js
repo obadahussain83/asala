@@ -40,7 +40,7 @@ if(action==='memberLogout')return forgetMember(out({ok:true}));
 if(action==='walletSave'){if(!walletReady())return fail('Google Wallet غير متاح حالياً',503);const token=str(b.token,64);if(!/^[a-f0-9]{64}$/.test(token))return fail('غير مصرح',401);const c=await card(token);if(!c)return fail('البطاقة غير موجودة',404);try{return out({url:await saveWallet(c)})}catch(e){console.error('Wallet save:',e.message);return fail('تعذر تجهيز بطاقة Google Wallet، حاولي لاحقاً',503)}}
 if(action==='subscribe'){const c=await card(str(b.token,100)),s=b.subscription;if(!c||typeof s?.endpoint!=='string'||s.endpoint.length>2048||!s?.keys?.auth||!s?.keys?.p256dh)return fail('اشتراك غير صالح');const u=new URL(s.endpoint);if(u.protocol!=='https:'||u.username||u.password||u.port||!['fcm.googleapis.com','web.push.apple.com','updates.push.services.mozilla.com','wns.windows.com'].some(h=>u.hostname===h||u.hostname.endsWith('.'+h)))return fail('مزود إشعارات غير مدعوم');await query('INSERT INTO asala.subscriptions VALUES($1,$2,$3) ON CONFLICT(endpoint) DO UPDATE SET customer_id=excluded.customer_id,payload=excluded.payload',[s.endpoint,c.id,JSON.stringify(s)]);return out({ok:true})}
 const user=await staffSession(req);if(!user)return fail('غير مصرح',401);
-if(['staffCreate','staffDisable','offer','reminders','notify','settings','salonSettings','customerEdit','customerStatus','resetStamps'].includes(action)&&user.role!=='owner')return fail('صلاحية المديرة فقط',403);
+if(['staffCreate','staffDisable','offer','reminders','notify','settings','salonSettings','customerEdit','customerStatus','resetStamps','customerDelete'].includes(action)&&user.role!=='owner')return fail('صلاحية المديرة فقط',403);
 if(action==='staffCreate'){const email=str(b.email,150).toLowerCase(),name=str(b.name,80);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email===(process.env.ADMIN_EMAIL||'admin').toLowerCase()||!name||typeof b.password!=='string'||b.password.length<12||b.password.length>128)return fail('أدخلي بريداً صحيحاً واسماً وكلمة مرور من 12 حرفاً على الأقل');const rows=await query('INSERT INTO asala.staff(id,email,name,password_hash) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING RETURNING id',[randomUUID(),email,name,hashPassword(b.password)]);return rows.length?out({ok:true}):fail('البريد مستخدم مسبقاً')}
 if(action==='staffDisable'){await atomic(async c=>{await c.query('UPDATE asala.staff SET active=false WHERE id=$1',[str(b.id,80)]);await c.query('DELETE FROM asala.staff_sessions WHERE staff_id=$1',[str(b.id,80)])});return out({ok:true})}
 
@@ -48,6 +48,24 @@ if(action==='memberPin'||action==='resetMemberPin'){const pin=await issuePin(str
 if(action==='salonSettings'){const days=Number(b.reminder_days),gap=Number(b.reminder_gap),whatsapp=str(b.whatsapp,30).replace(/[\s()+.-]/g,'');if(!Number.isInteger(days)||days<7||days>365||!Number.isInteger(gap)||gap<7||gap>90|| (whatsapp&&!/^[1-9][0-9]{7,14}$/.test(whatsapp)))return fail('تحققي من المدة ورقم واتساب الدولي');await query('UPDATE asala.settings SET reminder_days=$1,reminder_gap=$2,whatsapp=$3 WHERE id=1',[days,gap,whatsapp]);return out({settings:await settings()})}
 if(action==='customerEdit'){const id=str(b.id,80),name=str(b.name,80),phone=phoneInput(b.phone);if(!name||!/^\+?\d{7,15}$/.test(phone))return fail('أدخلي الاسم ورقم جوال صحيح');try{const rows=await query('UPDATE asala.customers SET name=$1,phone=$2 WHERE id=$3 RETURNING id',[name,phone,id]);if(!rows.length)return fail('البطاقة غير موجودة',404)}catch(e){if(e.code==='23505')return fail('رقم الجوال مسجل مسبقاً');throw e}await walletSync(id);return out({customers:await customers()})}
 if(action==='customerStatus'){if(typeof b.active!=='boolean')return fail('حالة غير صحيحة');const rows=await query('UPDATE asala.customers SET active=$1 WHERE id=$2 RETURNING id',[b.active,str(b.id,80)]);if(!rows.length)return fail('البطاقة غير موجودة',404);await walletSync(str(b.id,80));return out({customers:await customers()})}
+if(action==='customerDelete'){
+ const id=str(b.id,80),confirmation=str(b.confirmation,80);
+ if(!id||confirmation!==id)return fail('\u064a\u062c\u0628 \u062a\u0623\u0643\u064a\u062f \u062d\u0630\u0641 \u0627\u0644\u062d\u0633\u0627\u0628');
+ const member=await atomic(async c=>{
+  await c.query('SELECT pg_advisory_xact_lock(8241562)');
+  const row=(await c.query('SELECT id FROM asala.customers WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!row)return null;
+  await c.query('DELETE FROM asala.subscriptions WHERE customer_id=$1',[id]);
+  await c.query('DELETE FROM asala.referrals WHERE invitee_id=$1 OR inviter_id=$1',[id]);
+  await c.query('DELETE FROM asala.transactions WHERE customer_id=$1',[id]);
+  await c.query('DELETE FROM asala.customers WHERE id=$1',[id]);
+  return row;
+ });
+ if(!member)return fail('\u0627\u0644\u062d\u0633\u0627\u0628 \u063a\u064a\u0631 \u0645\u0648\u062c\u0648\u062f',404);
+ let walletWarning=false;
+ if(walletReady()){try{await syncWallet({id:member.id,name:'Deleted account',active:false,visits:0})}catch(e){walletWarning=true;console.error('Deleted member wallet sync:',e.code||e.name)}}
+ return out({ok:true,customers:await customers(),walletWarning});
+}
 if(action==='resetStamps'){
  const id=str(b.id,80),expected=Number(b.visits),key=str(b.operationKey,80);
  if(!id||!Number.isInteger(expected)||expected<=0||!key)return fail('بيانات التصفير غير صحيحة');

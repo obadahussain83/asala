@@ -107,3 +107,10 @@
 .permission-badge.granted{background:#e6f0e9;color:#306344}
 .permission-panel .permission-success{color:#306344;font-size:13px;font-weight:600;margin:8px 0}
 .permission-panel small{display:block;line-height:1.65;margin-top:8px}
+
+/* Prevent iOS input focus zoom while preserving pinch-to-zoom. */
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  :root body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+  :root body textarea,
+  :root body select { font-size: 16px; }
+}
