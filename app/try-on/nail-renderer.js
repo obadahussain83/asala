@@ -199,54 +199,60 @@ function contourPath(ctx,a){
 // A press-on nail uses the detected plate as the attachment area and
 // an explicit shaped extension. The two subpaths share one material,
 // so the original nail and artificial tip never appear as separate pieces.
-function pressOnPath(ctx,a,s){
+// Preserve the measured cuticle and sidewalls. Only the distal portion
+// is reshaped, with a short extension measured from the detected free edge.
+export function pressOnOutline(a,s){
  const pts=a.mask.map(v=>({x:v.x*a.width,y:v.y*a.base}));
- const minY=Math.min(...pts.map(p=>p.y)),maxY=Math.max(...pts.map(p=>p.y));
+ const minY=Math.min(...pts.map(p=>p.y)),root=Math.max(...pts.map(p=>p.y));
  const left=Math.min(...pts.map(p=>p.x)),right=Math.max(...pts.map(p=>p.x));
- const h=Math.max(4,maxY-minY),cx=(left+right)/2;
- const half=Math.max(2,(right-left)*.5),w=half*clamp(s.width,1,1.25);
- // Extend past the actual fingertip estimate, not merely past the
- // detected paint area. Retain the cuticle profile from the camera.
- const free=Math.max(h*.18,h*(.12+clamp(s.length,.2,1.5)*.83));
- const tip=Math.min(minY,-a.base*1.035)-free;
- const shoulder=minY+h*.38,root=maxY;
- const edgeAt=(y,sign)=>{
+ const h=Math.max(1,root-minY),cx=(left+right)/2,half=Math.max(.5,(right-left)/2);
+ const size=clamp(Number(s.width)||1,.85,1.12);
+ const length=clamp(Number(s.length)||0,0,1.5);
+ // Already elongated natural nails need less additional material.
+ const ratio=h/(half*2);
+ const free=Math.min(h*.52,half*1.05,h*length*.37*clamp(1.35/ratio,.58,1));
+ const tip=minY-free,shoulder=minY+h*.30;
+ const section=y=>{
   const xs=[];
   for(let i=0;i<pts.length;i++){
    const u=pts[i],v=pts[(i+1)%pts.length];
    if((u.y<=y&&v.y>y)||(v.y<=y&&u.y>y))xs.push(u.x+(v.x-u.x)*(y-u.y)/(v.y-u.y));
   }
-  return xs.length?(sign<0?Math.min(...xs):Math.max(...xs)):cx+sign*w*.72;
+  return xs.length?[Math.min(...xs),Math.max(...xs)]:null;
  };
- const baseY=root-h*.11,baseL=edgeAt(baseY,-1),baseR=edgeAt(baseY,1);
- // Continuous closed silhouette with no overlapping subpaths.
- ctx.beginPath();ctx.moveTo(baseL,baseY);
- ctx.bezierCurveTo(baseL,root+h*.035,baseR,root+h*.035,baseR,baseY);
- ctx.bezierCurveTo(right+h*.015,root-h*.28,cx+w,shoulder+h*.12,cx+w,shoulder);
- const span=shoulder-tip;
- if(s.shape==='square'){
-  ctx.bezierCurveTo(cx+w,shoulder-span*.32,cx+w,tip+h*.12,cx+w,tip+h*.075);
-  ctx.quadraticCurveTo(cx+w,tip,cx+w*.87,tip);
-  ctx.lineTo(cx-w*.87,tip);ctx.quadraticCurveTo(cx-w,tip,cx-w,tip+h*.075);
-  ctx.bezierCurveTo(cx-w,tip+h*.12,cx-w,shoulder-span*.32,cx-w,shoulder);
- }else if(s.shape==='coffin'){
-  ctx.bezierCurveTo(cx+w,shoulder-span*.16,cx+w*.69,tip+h*.12,cx+w*.60,tip+h*.025);
-  ctx.quadraticCurveTo(cx+w*.58,tip,cx+w*.50,tip);
-  ctx.lineTo(cx-w*.50,tip);ctx.quadraticCurveTo(cx-w*.58,tip,cx-w*.60,tip+h*.025);
-  ctx.bezierCurveTo(cx-w*.69,tip+h*.12,cx-w,shoulder-span*.16,cx-w,shoulder);
- }else if(s.shape==='stiletto'){
-  ctx.bezierCurveTo(cx+w*.98,shoulder-span*.25,cx+w*.16,tip+h*.04,cx,tip);
-  ctx.bezierCurveTo(cx-w*.16,tip+h*.04,cx-w*.98,shoulder-span*.25,cx-w,shoulder);
- }else if(s.shape==='almond'){
-  ctx.bezierCurveTo(cx+w,shoulder-span*.30,cx+w*.40,tip,cx,tip);
-  ctx.bezierCurveTo(cx-w*.40,tip,cx-w,shoulder-span*.30,cx-w,shoulder);
- }else{
-  ctx.bezierCurveTo(cx+w,shoulder-span*.54,cx+w*.73,tip,cx,tip);
-  ctx.bezierCurveTo(cx-w*.73,tip,cx-w,shoulder-span*.54,cx-w,shoulder);
+ const side=section(shoulder)||[left,right],center=(side[0]+side[1])/2;
+ const w=Math.max(.5,(side[1]-side[0])/2);
+ const rows=40,L=[],R=[];
+ for(let i=0;i<=rows;i++){
+  const y=tip+(root-tip)*i/rows,actual=section(y);
+  let l,r;
+  if(y>=shoulder){
+   // At the cuticle, keep the precise original nail boundary.
+   if(actual){const m=(actual[0]+actual[1])/2,hw=(actual[1]-actual[0])/2;const k=1+(size-1)*.23*Math.min(1,(root-y)/(h*.2));l=m-hw*k;r=m+hw*k;}
+   else{const nearest=pts.reduce((best,p)=>Math.abs(p.y-y)<Math.abs(best.y-y)?p:best,pts[0]);l=r=nearest.x;}
+  }else{
+   const t=clamp((y-tip)/Math.max(.01,shoulder-tip),0,1);
+   let f;
+   if(s.shape==='square')f=.82+.18*Math.min(1,t*9);
+   else if(s.shape==='coffin')f=.50+.50*t;
+   else if(s.shape==='stiletto')f=Math.pow(t,.82);
+   else if(s.shape==='almond')f=Math.pow(Math.sin(t*Math.PI/2),.83);
+   else f=Math.sqrt(Math.max(0,1-(1-t)*(1-t)));
+   const hw=w*size*f,mid=center+(cx-center)*(1-t)*.45;
+   l=mid-hw;r=mid+hw;
+   // Do not uncover the natural plate or spill beyond its sides.
+   if(actual){l=Math.min(actual[0],Math.max(l,actual[0]-half*.045));r=Math.max(actual[1],Math.min(r,actual[1]+half*.045));}
+   if(free<h*.015&&actual){l=actual[0];r=actual[1];}
+  }
+  L.push({x:l,y});R.push({x:r,y});
  }
- ctx.bezierCurveTo(cx-w,shoulder+h*.12,left-h*.015,root-h*.28,baseL,baseY);
- ctx.closePath();
- return {cx,w,tip,root,h,minY};
+ return {points:[...L,...R.reverse()],cx,w:half,tip,root,h,minY};
+}
+function pressOnPath(ctx,a,s){
+ const g=pressOnOutline(a,s),p=g.points,n=p.length;
+ ctx.beginPath();ctx.moveTo((p[n-1].x+p[0].x)/2,(p[n-1].y+p[0].y)/2);
+ for(let i=0;i<n;i++){const u=p[i],v=p[(i+1)%n];ctx.quadraticCurveTo(u.x,u.y,(u.x+v.x)/2,(u.y+v.y)/2);}
+ ctx.closePath();return g;
 }
 function drawPressOn(ctx,a,s,sample,lighting){
  if((a.visibility??1)<.18)return;
@@ -259,20 +265,20 @@ function drawPressOn(ctx,a,s,sample,lighting){
  const side=clamp((local(a.width*.20,-a.base*.35)-local(-a.width*.20,-a.base*.35))/100,-.35,.35);
  const prev=lighting.get(a.id),light=prev?prev.exposure+(target-prev.exposure)*.45:target;
  lighting.set(a.id,{exposure:light,light:side});
- ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.angle);
+ ctx.save();ctx.globalAlpha=clamp((a.visibility??1)*1.18,.2,1);ctx.translate(a.x,a.y);ctx.rotate(a.angle);
  const {cx,w,tip,root,h,minY}=pressOnPath(ctx,a,s),len=root-tip;
  // Single opaque gel surface across the real nail and extension.
  const body=ctx.createLinearGradient(cx-w,0,cx+w,0);
- body.addColorStop(0,tone(main,light*(.63-side*.12)));
- body.addColorStop(.12,tone(main,light*.79));
+ body.addColorStop(0,tone(main,light*(.79-side*.10)));
+ body.addColorStop(.12,tone(main,light*.87));
  body.addColorStop(.32,tone(main,light*1.015));
- body.addColorStop(.53,tone(main,light*1.09));
+ body.addColorStop(.53,tone(main,light*1.055));
  body.addColorStop(.78,tone(main,light*.96));
- body.addColorStop(.92,tone(main,light*.81));
- body.addColorStop(1,tone(main,light*(.65+side*.12)));
- ctx.save();ctx.shadowColor='rgba(35,15,20,.19)';ctx.shadowBlur=Math.max(.6,w*.10);ctx.shadowOffsetY=Math.max(.3,w*.035);ctx.fillStyle=body;ctx.fill();ctx.restore();
+ body.addColorStop(.92,tone(main,light*.90));
+ body.addColorStop(1,tone(main,light*(.80+side*.10)));
+ ctx.save();ctx.shadowColor='rgba(35,15,20,.09)';ctx.shadowBlur=Math.max(.35,w*.055);ctx.shadowOffsetY=Math.max(.12,w*.018);ctx.fillStyle=body;ctx.fill();ctx.restore();
  // A thin dark edge gives the extension a visible thickness without a heavy outline.
- ctx.save();ctx.lineWidth=Math.max(.45,w*.055);ctx.strokeStyle='rgba(54,24,32,.23)';ctx.stroke();ctx.restore();
+ ctx.save();ctx.lineWidth=Math.max(.2,w*.028);ctx.strokeStyle='rgba(54,24,32,.12)';ctx.stroke();ctx.restore();
  ctx.clip();ctx.fillStyle=body;ctx.fillRect(cx-w*2,tip-2,w*4,len+4);
  const depth=ctx.createLinearGradient(0,tip,0,root);
  depth.addColorStop(0,'rgba(65,27,40,.13)');
@@ -280,7 +286,7 @@ function drawPressOn(ctx,a,s,sample,lighting){
  depth.addColorStop(.19,'rgba(255,255,255,.035)');
  depth.addColorStop(.68,'rgba(0,0,0,0)');
  depth.addColorStop(.93,'rgba(42,15,22,.04)');
- depth.addColorStop(1,'rgba(42,15,22,.25)');
+ depth.addColorStop(1,'rgba(42,15,22,.11)');
  ctx.fillStyle=depth;ctx.fillRect(cx-w*2,tip,w*4,len);
  if(french){
   const end=tip+len*.28;
@@ -292,9 +298,9 @@ function drawPressOn(ctx,a,s,sample,lighting){
  g.addColorStop(0,matte?'rgba(255,255,255,.055)':'rgba(255,255,255,.26)');g.addColorStop(1,'rgba(255,255,255,0)');
  ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
  if(!matte){
-  ctx.save();ctx.translate(highlightX-w*.10,tip+len*.45);ctx.rotate(-.04+side*.10);ctx.scale(w*.16,len*.42);
+  ctx.save();ctx.translate(highlightX-w*.10,tip+len*.45);ctx.rotate(-.04+side*.10);ctx.scale(w*.105,len*.25);
   const shine=ctx.createRadialGradient(0,0,0,0,0,1);
-  shine.addColorStop(0,'rgba(255,255,255,.68)');shine.addColorStop(.30,'rgba(255,255,255,.42)');shine.addColorStop(.65,'rgba(255,255,255,.13)');shine.addColorStop(1,'rgba(255,255,255,0)');
+  shine.addColorStop(0,'rgba(255,255,255,.52)');shine.addColorStop(.30,'rgba(255,255,255,.26)');shine.addColorStop(.65,'rgba(255,255,255,.13)');shine.addColorStop(1,'rgba(255,255,255,0)');
   ctx.fillStyle=shine;ctx.fillRect(-1,-1,2,2);ctx.restore();
  }
  // Secondary soft reflection near the opposite rim simulates a curved gel surface.
@@ -311,7 +317,7 @@ function drawPressOn(ctx,a,s,sample,lighting){
  ctx.restore();
 }
 function drawDetectedNail(ctx,a,s,sample,lighting){
- if(s.shape!=='natural'){drawPressOn(ctx,a,s,sample,lighting);return;}
+ if(s.shape!=='natural'&&s.length>.03){drawPressOn(ctx,a,s,sample,lighting);return;}
  const c=s.perFinger[a.finger]||s.color,matte=s.finish==='matte',french=s.finish==='french';
  const w=a.width,l=a.base;
  ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.angle);
@@ -351,7 +357,7 @@ function tone(hex,amount){
  return 'rgb('+[v>>16,(v>>8)&255,v&255].map(c=>Math.round(clamp(c*amount,0,255))).join(',')+')';
 }
 function drawNail(ctx,a,s,sample,lighting){
- const c=s.perFinger[a.finger]||s.color,w=a.width*s.width,l=a.base*(1+Math.max(0,s.length-.20)*.48);
+ const c=s.perFinger[a.finger]||s.color,w=a.width*clamp(s.width,.85,1.12),l=a.base*(1+clamp(s.length,0,1.5)*.26);
  const visibility=a.visibility??1;
  if(visibility<.18)return;
  const local=(x,y)=>sample(a.x+x*Math.cos(a.angle)-y*Math.sin(a.angle),a.y+x*Math.sin(a.angle)+y*Math.cos(a.angle));

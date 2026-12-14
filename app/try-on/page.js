@@ -4,7 +4,7 @@ import Link from 'next/link';
 import './studio.css';
 import {anchors,paint,smoothAnchors,refineAnchors} from './nail-renderer';
 
-const COLORS=[['وردي','#d99aaa'],['نيود','#c99f91'],['أحمر','#b92543'],['عنابي','#6d243c'],['أبيض','#f8eeea'],['موف','#a38cba'],['أسود','#29242a'],['أزرق','#6587bb'],['ذهبي','#d0ad72']];
+const COLORS=[['\u0645\u0648\u0641 \u0628\u0646\u064a','#89605e'],['وردي','#d99aaa'],['نيود','#c99f91'],['أحمر','#b92543'],['عنابي','#6d243c'],['أبيض','#f8eeea'],['موف','#a38cba'],['أسود','#29242a'],['أزرق','#6587bb'],['ذهبي','#d0ad72']];
 const SHAPES=[['oval','بيضاوي'],['natural','طبيعي'],['almond','لوزي'],['square','مربع'],['coffin','باليرينا'],['stiletto','مدبب']];
 const FINISH=[['gloss','لامع'],['matte','مطفي'],['french','فرنش'],['glitter','جليتر']];
 const FINGERS=['الإبهام','السبابة','الوسطى','البنصر','الخنصر'];
@@ -12,7 +12,7 @@ const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/han
 const WASM='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm';
 
 export default function Studio(){
- const [mode,setMode]=useState('idle'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[count,setCount]=useState(0),[color,setColor]=useState(COLORS[0][1]),[shape,setShape]=useState('oval'),[finish,setFinish]=useState('gloss'),[length,setLength]=useState(.85),[width,setWidth]=useState(1),[finger,setFinger]=useState(-1),[perFinger,setPerFinger]=useState({}),[offsets,setOffsets]=useState({}),[manual,setManual]=useState(false),[manualBase,setManualBase]=useState(null);
+ const [mode,setMode]=useState('idle'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[count,setCount]=useState(0),[color,setColor]=useState(COLORS[0][1]),[shape,setShape]=useState('oval'),[finish,setFinish]=useState('gloss'),[length,setLength]=useState(.38),[width,setWidth]=useState(1),[finger,setFinger]=useState(-1),[perFinger,setPerFinger]=useState({}),[offsets,setOffsets]=useState({}),[manual,setManual]=useState(false),[manualBase,setManualBase]=useState(null);
  const canvas=useRef(null),video=useRef(null),stream=useRef(null),frame=useRef(0),detector=useRef(null),source=useRef(null),points=useRef([]),active=useRef(true),generation=useRef(0),drag=useRef(null),file=useRef(null),settings=useRef(null);
  settings.current={color,shape,finish,length,width,perFinger,offsets};
  function stop(){generation.current++;cancelAnimationFrame(frame.current);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(video.current)video.current.srcObject=null;}
@@ -41,7 +41,7 @@ export default function Studio(){
    size(v.videoWidth,v.videoHeight);setMode('camera');setNotice('وجّهي ظهر يدك نحو الكاميرا وافتحي أصابعك.');let last=-1,lastAt=-Infinity,lastCount=-1,lastPaint=-1,lastSettings=null;
    const loop=now=>{if(!active.current||id!==generation.current)return;try{
     if(v.readyState>=2){if(now-lastAt>=45&&last!==v.currentTime){last=v.currentTime;lastAt=now;const r=d.detectForVideo(v,now);points.current=smoothAnchors(points.current,refineAnchors(canvas.current,v,anchors(r.landmarks,canvas.current.width,canvas.current.height,r.worldLandmarks)));const detected=points.current.filter(a=>a.mask).length;if(detected!==lastCount){lastCount=detected;setCount(detected);}}
-    if(lastPaint!==last){paint(canvas.current,v,points.current,settings.current);lastPaint=last;lastSettings=settings.current;}}
+    if(lastPaint!==last||lastSettings!==settings.current){paint(canvas.current,v,points.current,settings.current);lastPaint=last;lastSettings=settings.current;}}
     frame.current=requestAnimationFrame(loop);
    }catch(e){stop();setMode('idle');setNotice('تعذر تتبع اليد. جربي رفع صورة بدلاً من الكاميرا.');}};
    frame.current=requestAnimationFrame(loop);
@@ -72,6 +72,6 @@ export default function Studio(){
  <label>اللون</label><div className="finger-select"><button className={finger===-1?'selected':''} onClick={()=>setFinger(-1)}>الكل</button>{FINGERS.map((f,i)=><button key={f} className={finger===i?'selected':''} onClick={()=>setFinger(i)}>{f}</button>)}</div>
  <div className="studio-colors">{COLORS.map(([name,c])=><button type="button" key={c} title={name} aria-label={name} aria-pressed={(finger<0?color:perFinger[finger]||color)===c} onClick={()=>choose(c)} style={{background:c}} className={(finger<0?color:perFinger[finger]||color)===c?'selected':''}/>)}<input type="color" aria-label="اختاري لون مخصص" value={finger<0?color:perFinger[finger]||color} onChange={e=>choose(e.target.value)}/></div>
  <label>التشطيب</label><div className="studio-options">{FINISH.map(([v,t])=><button key={v} className={'studio-option '+(finish===v?'selected':'')} onClick={()=>setFinish(v)}>{t}</button>)}</div>
- <label>طول الظفر<input type="range" disabled={shape==='natural'} min=".2" max="1.5" step=".05" value={length} onChange={e=>setLength(+e.target.value)}/></label><label>عرض الظفر<input type="range" disabled={shape==='natural'} min=".65" max="1.45" step=".05" value={width} onChange={e=>setWidth(+e.target.value)}/></label>
+ <label>طول الظفر<input type="range" disabled={shape==='natural'} min="0" max="1.5" step=".05" value={length} onChange={e=>setLength(+e.target.value)}/></label><label>عرض الظفر<input type="range" disabled={shape==='natural'} min=".85" max="1.12" step=".01" value={width} onChange={e=>setWidth(+e.target.value)}/></label>
  <p>المعاينة تقريبية وقد تختلف عن النتيجة الحقيقية. للحصول على أفضل تطابق استخدمي صورة واضحة لظهر اليد.</p></section></div></main></div>;
 }
