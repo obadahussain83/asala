@@ -73,7 +73,7 @@ function sampleFrame(canvas,source){
   const now=performance.now();
   if(s.source!==source||s.w!==canvas.width||s.h!==canvas.height||now-s.at>35){
    const scale=Math.min(1,1280/Math.max(canvas.width,canvas.height));
-   s.c.width=Math.max(1,Math.round(canvas.width*scale));s.c.height=Math.max(1,Math.round(canvas.height*scale));
+   const w=Math.max(1,Math.round(canvas.width*scale)),h=Math.max(1,Math.round(canvas.height*scale));if(s.c.width!==w)s.c.width=w;if(s.c.height!==h)s.c.height=h;
    s.ctx.drawImage(source,0,0,s.c.width,s.c.height);s.data=s.ctx.getImageData(0,0,s.c.width,s.c.height).data;
    Object.assign(s,{source,w:canvas.width,h:canvas.height,at:now});
   }

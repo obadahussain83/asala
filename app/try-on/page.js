@@ -22,13 +22,13 @@ export default function Studio(){
   if(!detector.current){
    const {HandLandmarker,FilesetResolver}=await import('@mediapipe/tasks-vision');
    const files=await FilesetResolver.forVisionTasks(WASM);
-   const options={baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode,numHands:2,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5};
+   const options={baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode,numHands:matchMedia('(pointer: coarse)').matches?1:2,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5};
    const result=await HandLandmarker.createFromOptions(files,options);
    if(!active.current){result.close();throw Error('closed');}detector.current=result;
   }else await detector.current.setOptions({runningMode});
   return detector.current;
  }
- function size(w,h){const scale=Math.min(1,1280/Math.max(w,h));canvas.current.width=Math.round(w*scale);canvas.current.height=Math.round(h*scale);}
+ function size(w,h,mobileCamera=false){const scale=Math.min(1,(mobileCamera?960:1280)/Math.max(w,h));canvas.current.width=Math.round(w*scale);canvas.current.height=Math.round(h*scale);}
  function reset(){stop();setManual(false);setManualBase(null);source.current=null;points.current=[];setCount(0);setOffsets({});setMode('idle');setNotice('');}
  async function camera(){
   if(busy)return;reset();const id=generation.current;setBusy(true);setNotice('جاري تشغيل الكاميرا وتحميل التتبع...');
@@ -38,10 +38,17 @@ export default function Studio(){
    if(!active.current||id!==generation.current){s.getTracks().forEach(t=>t.stop());return;}
    stream.current=s;const v=video.current;v.srcObject=s;await v.play();
    const d=await model('VIDEO');if(!active.current||id!==generation.current)return;
-   size(v.videoWidth,v.videoHeight);setMode('camera');setNotice('وجّهي ظهر يدك نحو الكاميرا وافتحي أصابعك.');let last=-1,lastAt=-Infinity,lastCount=-1,lastPaint=-1,lastSettings=null;
+   size(v.videoWidth,v.videoHeight,matchMedia('(pointer: coarse)').matches);setMode('camera');setNotice('وجّهي ظهر يدك نحو الكاميرا وافتحي أصابعك.');let last=-1,lastAt=-Infinity,lastCount=-1,lastPaint=-1,lastSettings=null,interval=55,lastDraw=-Infinity;
    const loop=now=>{if(!active.current||id!==generation.current)return;try{
-    if(v.readyState>=2){if(now-lastAt>=45&&last!==v.currentTime){last=v.currentTime;lastAt=now;const r=d.detectForVideo(v,now);points.current=smoothAnchors(points.current,refineAnchors(canvas.current,v,anchors(r.landmarks,canvas.current.width,canvas.current.height,r.worldLandmarks)));const detected=points.current.filter(a=>a.mask).length;if(detected!==lastCount){lastCount=detected;setCount(detected);}}
-    if(lastPaint!==last||lastSettings!==settings.current){paint(canvas.current,v,points.current,settings.current);lastPaint=last;lastSettings=settings.current;}}
+    if(document.visibilityState==='visible'&&v.readyState>=2){
+     if(now-lastAt>=interval&&last!==v.currentTime){
+      last=v.currentTime;lastAt=now;const started=performance.now();
+      const r=d.detectForVideo(v,now);points.current=smoothAnchors(points.current,refineAnchors(canvas.current,v,anchors(r.landmarks,canvas.current.width,canvas.current.height,r.worldLandmarks)));
+      const detected=points.current.filter(a=>a.mask).length;if(detected!==lastCount){lastCount=detected;setCount(detected);}
+      interval=Math.min(180,Math.max(45,interval*.7+(performance.now()-started)*.6));
+     }
+     if((v.currentTime!==lastPaint&&now-lastDraw>=33)||lastSettings!==settings.current){paint(canvas.current,v,points.current,settings.current);lastPaint=v.currentTime;lastDraw=now;lastSettings=settings.current;}
+    }else if(document.visibilityState!=='visible'){points.current=[];last=-1;lastPaint=-1;}
     frame.current=requestAnimationFrame(loop);
    }catch(e){stop();setMode('idle');setNotice('تعذر تتبع اليد. جربي رفع صورة بدلاً من الكاميرا.');}};
    frame.current=requestAnimationFrame(loop);

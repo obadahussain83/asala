@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 export const SALON={lat:32.224342,lng:35.256207,radius:500};
 const maps='https://www.google.com/maps/dir/?api=1&destination=32.224342%2C35.256207';
-const key='enas-nearby-enabled-v1',lastKey='enas-nearby-last-v1';
+const keyBase='enas-nearby-enabled-v2:',lastKeyBase='enas-nearby-last-v2:';
 const day=86400000;
 export function distanceMeters(lat,lng){
  const rad=x=>x*Math.PI/180;
@@ -11,7 +11,8 @@ export function distanceMeters(lat,lng){
 }
 function stored(k){try{return localStorage.getItem(k)}catch{return null}}
 function store(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}}
-export default function SalonLocation({member=false}){
+export default function SalonLocation({member=false,memberId=''}){
+ const key=keyBase+memberId,lastKey=lastKeyBase+memberId;
  const [enabled,setEnabled]=useState(false),[status,setStatus]=useState(''),[near,setNear]=useState(false),[pending,setPending]=useState(false),[permission,setPermission]=useState('checking');
  const watch=useRef(null),last=useRef(0),active=useRef(false),sending=useRef(false),requesting=useRef(false);
  function stop(){if(watch.current!==null){navigator.geolocation?.clearWatch(watch.current);watch.current=null;}}
@@ -47,10 +48,10 @@ export default function SalonLocation({member=false}){
 
  }
  useEffect(()=>{
-  if(!member)return;
+  if(!member||!memberId)return;
   if(!navigator.geolocation){setPermission('unsupported');return}
   let disposed=false,permissionStatus;
-  last.current=Number(stored(lastKey))||0;
+  last.current=Number(stored(lastKey))||0;setEnabled(false);setNear(false);
   const check=async()=>{
    if(disposed||document.visibilityState!=='visible')return;
    let state='unknown';
@@ -59,7 +60,7 @@ export default function SalonLocation({member=false}){
    setPermission(state);
    if(state==='denied'){disable('\u0635\u0644\u0627\u062d\u064a\u0629 \u0627\u0644\u0645\u0648\u0642\u0639 \u0645\u0631\u0641\u0648\u0636\u0629.');return}
    if(stored(key)==='1'&&(state==='granted'||state==='unknown'||requesting.current)){active.current=true;setEnabled(true);start();}
-   else if(state==='prompt'){active.current=false;stop();setEnabled(false);setPending(false);}
+   else if(state==='prompt'||stored(key)!=='1'){active.current=false;stop();setEnabled(false);setNear(false);setPending(false);}
   };
   const visibility=()=>{if(document.visibilityState==='visible')void check();else stop();};
   void check();
@@ -68,7 +69,8 @@ export default function SalonLocation({member=false}){
   window.addEventListener('pagehide',stop);
   window.addEventListener('pageshow',visibility);
   return()=>{disposed=true;active.current=false;stop();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',visibility);window.removeEventListener('pagehide',stop);window.removeEventListener('pageshow',visibility);};
- },[member]);
+ },[member,memberId]);
+ useEffect(()=>{if(member&&enabled&&near)void notify();},[member,enabled,near]);
  function enable(){
   if(pending)return;
   if(!navigator.geolocation){setPermission('unsupported');return;}
