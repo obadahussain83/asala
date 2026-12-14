@@ -82,3 +82,28 @@
  .prive-shell .prive-bottom > :is(a,button) svg{width:22px;height:22px}
 }
 @media(max-width:360px){.prive-shell .prive-bottom{gap:2px;padding-inline:4px}.prive-shell .prive-bottom > :is(a,button){font-size:9px}}
+
+/* Reward completion */
+.reward-celebration{box-sizing:border-box;border:1px solid #e7cda4;border-radius:30px;padding:0;width:min(430px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto;background:#fff9f3;color:#513541;box-shadow:0 24px 90px #3b1d3960;margin:auto;text-align:center;direction:rtl}
+.reward-celebration::backdrop{background:rgba(44,24,34,.67);backdrop-filter:blur(7px)}
+.reward-celebration-inner{position:relative;overflow:hidden;padding:32px 23px 24px;background:radial-gradient(ellipse at top,#f8e1c5 0,transparent 54%),#fff9f3;animation:reward-in .42s cubic-bezier(.2,.8,.2,1)}
+.reward-celebration-inner>*:not(.reward-confetti){position:relative;z-index:1}
+.reward-celebration .reward-celebration-close{position:absolute;top:12px;left:12px;z-index:2;width:38px;height:38px;min-height:0;border-radius:50%;font-size:24px;line-height:1;padding:0;color:#513541;background:#fff9f3;border:1px solid #e4c8b6}
+.reward-celebration-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 14px;background:linear-gradient(145deg,#f7e7c7,#c99b55);border-radius:50%;font-size:54px;color:#fff;box-shadow:0 8px 32px #b988563a}
+.reward-celebration h2{font-size:clamp(24px,7vw,34px);margin:12px 0;color:#513541}.reward-celebration p{font-size:14px;line-height:1.8;margin:10px 0;color:#725363}
+.reward-celebration-stamps{display:flex;justify-content:center;gap:6px;margin:18px 0}.reward-celebration-stamps span{display:grid;place-items:center;aspect-ratio:1;width:min(43px,12vw);border-radius:50%;background:#513541;color:#f3d49d;font-size:24px;animation:reward-stamp .55s both}
+.reward-celebration-value{display:grid;gap:5px;background:#f2dfcd;border:1px solid #dec09b;border-radius:18px;padding:16px;margin:15px 0}.reward-celebration-value small{font-size:12px;color:#725363}.reward-celebration-value strong{font-size:32px;color:#513541}
+.reward-celebration .reward-celebration-ok{width:100%;border:0;background:#513541;color:#fff;border-radius:15px;padding:14px;font-weight:700;margin-top:12px;cursor:pointer}
+.reward-confetti{pointer-events:none;position:absolute;inset:0;overflow:hidden;z-index:3}.reward-confetti i{position:absolute;top:-14px;left:var(--x);width:7px;height:12px;border-radius:2px;background:var(--color);opacity:0;animation:reward-fall 2.7s var(--delay) ease-in both}
+@keyframes reward-in{from{opacity:0;transform:scale(.9) translateY(18px)}to{opacity:1;transform:none}}
+@keyframes reward-stamp{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1)}}
+@keyframes reward-fall{0%{opacity:0;transform:translate(0,-10px) rotate(0)}10%{opacity:1}80%{opacity:1}100%{opacity:0;transform:translate(var(--drift),560px) rotate(var(--spin))}}
+@media(prefers-reduced-motion:reduce){.reward-celebration-inner,.reward-celebration-stamps span{animation:none}.reward-confetti{display:none}}
+
+/* Persistent permission status */
+.permission-panel .permission-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.permission-panel .permission-heading p{margin:5px 0 10px;font-size:13px;line-height:1.65}
+.permission-badge{flex-shrink:0;white-space:nowrap;background:#f0e8e5;color:#735d64;padding:5px 9px;border-radius:99px;font-size:11px;font-weight:700}
+.permission-badge.granted{background:#e6f0e9;color:#306344}
+.permission-panel .permission-success{color:#306344;font-size:13px;font-weight:600;margin:8px 0}
+.permission-panel small{display:block;line-height:1.65;margin-top:8px}
