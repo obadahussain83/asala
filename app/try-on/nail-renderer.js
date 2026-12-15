@@ -21,8 +21,8 @@ export function anchors(landmarks,w,h,worldLandmarks){
    if(wp>.001&&wd>.001)projection=clamp(d/Math.max(1,palm*wd/wp),.15,1.35);
   }
   const base=d*[.88,.88,.90,.88,.85][i];
-  const natural=palm*[.245,.184,.195,.181,.145][i];
-  const width=clamp(natural*.64+d*[.77,.70,.72,.68,.62][i]*.36,3,Math.max(4,palm*[.29,.22,.235,.22,.18][i]));
+  const natural=palm*[.224,.184,.195,.181,.145][i];
+  const width=clamp(natural*.64+d*[.72,.70,.72,.68,.62][i]*.36,3,Math.max(4,palm*[.265,.22,.235,.22,.18][i]));
   const visibility=clamp((projection-.18)/.36,.12,1);
   const root=base*.88;
   return {id:hi*5+i,finger:i,x:a.x*w-ux*root,y:a.y*h-uy*root,angle:Math.atan2(uy,ux)+Math.PI/2,width,base,visibility,projection};
@@ -202,12 +202,13 @@ export function fitPlate(a,found){
  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
  const cx=(minX+maxX)/2,cy=(minY+maxY)/2,w=maxX-minX,h=maxY-minY;
  // Only a complete boundary is usable: a narrow shiny region is not a nail.
- if(w<.76||h<.77||Math.abs(cx)>.14||cy<-.66||cy>-.32||maxY>.14||minY<-1.17)
+ if(w<.76||h<.77||Math.abs(cx)>.20||cy<-.66||cy>-.32||maxY>.14||minY<-1.17)
   return {mask:prior,confidence:.4,estimated:true};
  const blend=clamp((found.confidence??.4)*.42,.12,.36);
+ const dx=clamp(cx,-.15,.15)*.60,dy=clamp(cy+.52,-.10,.10)*.38;
  const mask=prior.map((p,i)=>{
   const q=found.mask[i];
-  return {x:p.x+(q.x-p.x)*blend,y:p.y+(q.y-p.y)*blend};
+  return {x:p.x+dx+(q.x-p.x-dx)*blend,y:p.y+dy+(q.y-p.y-dy)*blend};
  });
  return {mask,confidence:found.confidence,estimated:false};
 }
@@ -224,22 +225,36 @@ export function refineAnchors(canvas,source,points){
   if(diff(center,skin)>105||diff(at(0,-.75),skin)>120)return {...raw,mask:null};
   // Estimate both visible finger sidewalls at the nail centre. If the
   // surroundings are ambiguous, keep the anatomical width unchanged.
-  function edge(dir){
+  function edge(dir,y){
+   const ref=at(0,y);
    let best=null;
-   for(let r=.48;r<=.92;r+=.055){
-    const u=at(dir*(r-.07),-.49),v=at(dir*(r+.07),-.49);
-    const score=diff(u,v),outside=diff(v,center),inside=diff(u,center);
+   for(let r=.42;r<=.99;r+=.045){
+    const u=at(dir*(r-.065),y),v=at(dir*(r+.065),y);
+    const score=diff(u,v),outside=diff(v,ref),inside=diff(u,ref);
     if(score>30&&outside>inside+18&&(!best||score>best.score))best={r,score};
    }
    return best;
   }
-  const l=edge(-1),r=edge(1);
+  const samples=[-.72,-.50,-.28].map(y=>{
+   const l=edge(-1,y),r=edge(1,y);
+   if(!l||!r||Math.abs(l.r-r.r)>.38)return null;
+   return {y,center:(r.r-l.r)*.5,span:l.r+r.r};
+  }).filter(Boolean);
   let a=raw;
-  if(l&&r&&Math.abs(l.r-r.r)<.28){
-   const observed=(l.r+r.r)*.76;
-   const scale=clamp(observed,.90,1.20);
-   const offset=clamp((r.r-l.r)*.5,-.09,.09)*raw.width;
-   a={...raw,width:raw.width*scale,x:raw.x+co*offset,y:raw.y+si*offset};
+  if(samples.length>=2){
+   const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
+   const span=median(samples.map(v=>v.span));
+   const offset=clamp(median(samples.map(v=>v.center)),-.14,.14)*raw.width;
+   const scale=clamp(span*.76,.87,raw.finger===0?1.08:1.16);
+   const first=samples[0],last=samples.at(-1);
+   const slope=(last.center-first.center)*raw.width/((last.y-first.y)*raw.base);
+   // Rotate around the plate centre rather than the cuticle, so alignment
+   // does not shift the whole nail away from the fingertip.
+   const delta=clamp(-Math.atan(slope)*.50,-.11,.11);
+   const theta=raw.angle+delta,cc=Math.cos(theta),ss=Math.sin(theta);
+   const mx=raw.x+si*raw.base*.52+co*offset;
+   const my=raw.y-co*raw.base*.52+si*offset;
+   a={...raw,width:raw.width*scale,angle:theta,x:mx-ss*raw.base*.52,y:my+cc*raw.base*.52};
   }
   return {...a,...fitPlate(a,detectNailContour(a,rgb))};
  });
@@ -263,7 +278,7 @@ export function pressOnOutline(a,s){
  const h=Math.max(1,root-minY),cx=(left+right)/2,half=Math.max(.5,(right-left)/2);
  const size=clamp(Number(s.width)||1,.85,1.18);
  const length=clamp(Number(s.length)||0,0,1.5),ratio=h/(half*2);
- const free=Math.min(h*.70,half*1.35,h*length*.54*clamp(1.45/ratio,.65,1));
+ const free=Math.min(h*.70,half*1.35,h*length*.54*clamp(1.45/ratio,.65,1))*(a.finger===0?.84:1);
  // A tiny coverage margin prevents the original tip peeking through when
  // the tracking point sits inside the visible fingertip.
  const tip=minY-free-h*.045,shoulder=minY+h*.43;
