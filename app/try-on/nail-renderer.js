@@ -20,12 +20,12 @@ export function anchors(landmarks,w,h,worldLandmarks){
    const wp=dist3(world[5],world[17]),wd=dist3(world[tip],world[joint]);
    if(wp>.001&&wd>.001)projection=clamp(d/Math.max(1,palm*wd/wp),.15,1.35);
   }
-  const base=d*[.70,.72,.73,.71,.68][i];
-  const natural=palm*[.205,.155,.167,.155,.121][i];
-  const width=clamp(natural*.58+d*[.66,.59,.61,.58,.54][i]*.42,3,Math.max(4,palm*[.24,.185,.195,.18,.15][i]));
+  const base=d*[.88,.88,.90,.88,.85][i];
+  const natural=palm*[.245,.184,.195,.181,.145][i];
+  const width=clamp(natural*.64+d*[.77,.70,.72,.68,.62][i]*.36,3,Math.max(4,palm*[.29,.22,.235,.22,.18][i]));
   const visibility=clamp((projection-.18)/.36,.12,1);
-  const inset=Math.min(d*.035,width*.055);
-  return {id:hi*5+i,finger:i,x:a.x*w-ux*(base+inset),y:a.y*h-uy*(base+inset),angle:Math.atan2(uy,ux)+Math.PI/2,width,base,visibility,projection};
+  const root=base*.88;
+  return {id:hi*5+i,finger:i,x:a.x*w-ux*root,y:a.y*h-uy*root,angle:Math.atan2(uy,ux)+Math.PI/2,width,base,visibility,projection};
  }).filter(Boolean));
 }
 // Adaptive damping suppresses small tracking jitter without delaying large movements.
@@ -187,30 +187,61 @@ export function detectNailContour(a,rgb){
  const third=contourCandidate(a,rgb,2);
  return third&&(!best||third.quality>best.quality)?third:best;
 }
+// Fit a complete nail plate rather than interpreting a small reflected
+// highlight as the whole nail. The model landmarks supply scale and pose;
+// source pixels can refine the fit but never shrink it to an inner patch.
+export function fitPlate(a,found){
+ const prior=Array.from({length:32},(_,i)=>{
+  const t=i*Math.PI*2/32,sy=Math.sin(t),cx=Math.cos(t);
+  // Slightly fuller sidewalls and a rounded, flatter cuticle.
+  return {x:Math.sign(cx)*Math.pow(Math.abs(cx),.80)*(a.finger===0?.48:.49),
+          y:-.49+Math.sign(sy)*Math.pow(Math.abs(sy),.92)*.49};
+ });
+ if(!found?.mask?.length)return {mask:prior,confidence:.4,estimated:true};
+ const xs=found.mask.map(p=>p.x),ys=found.mask.map(p=>p.y);
+ const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+ const cx=(minX+maxX)/2,cy=(minY+maxY)/2,w=maxX-minX,h=maxY-minY;
+ // Only a complete boundary is usable: a narrow shiny region is not a nail.
+ if(w<.76||h<.77||Math.abs(cx)>.14||cy<-.66||cy>-.32||maxY>.14||minY<-1.17)
+  return {mask:prior,confidence:.4,estimated:true};
+ const blend=clamp((found.confidence??.4)*.58,.20,.55);
+ const mask=prior.map((p,i)=>{
+  const q=found.mask[i];
+  return {x:p.x+(q.x-p.x)*blend,y:p.y+(q.y-p.y)*blend};
+ });
+ return {mask,confidence:found.confidence,estimated:false};
+}
 export function refineAnchors(canvas,source,points){
  if(!points.length)return points;
  const rgb=sampleFrame(canvas,source).rgb;
  if(!rgb)return points.map(a=>({...a,mask:null}));
- return points.map(a=>{
-  const found=detectNailContour(a,rgb);
-  if(a.projection<.36||a.visibility<.48||a.width<5||a.base<6)return {...a,mask:null};
-  const co=Math.cos(a.angle),si=Math.sin(a.angle);
-  const at=(x,y)=>rgb(a.x+x*a.width*co-y*a.base*si,a.y+x*a.width*si+y*a.base*co);
+ return points.map(raw=>{
+  if(raw.projection<.36||raw.visibility<.48||raw.width<5||raw.base<6)return {...raw,mask:null};
+  const co=Math.cos(raw.angle),si=Math.sin(raw.angle);
+  const at=(x,y)=>rgb(raw.x+x*raw.width*co-y*raw.base*si,raw.y+x*raw.width*si+y*raw.base*co);
+  const diff=(u,v)=>Math.hypot(...u.map((v2,i)=>v2-v[i]));
   const center=at(0,-.48),skin=at(0,.18);
-  const gap=Math.hypot(...center.map((v,i)=>v-skin[i]));
-  const nearTip=at(0,-.83);
-  if(gap>95||Math.hypot(...nearTip.map((v,i)=>v-skin[i]))>115)return {...a,mask:null};
-  const fallback=Array.from({length:32},(_,i)=>{
-   const t=i*Math.PI*2/32;
-   return {x:Math.cos(t)*(a.finger===0?.37:.39),y:-.48+Math.sin(t)*.43};
-  });
-  if(found){
-   const m=found.mask,xs=m.map(p=>p.x),ys=m.map(p=>p.y);
-   const cy=(Math.min(...ys)+Math.max(...ys))/2,cx=(Math.min(...xs)+Math.max(...xs))/2;
-   if(Math.abs(cx)<.13&&cy<-.35&&cy>-.69&&Math.max(...ys)<.10&&Math.min(...ys)>-1.12&&Math.max(...xs)-Math.min(...xs)>.48)
-    return {...a,mask:m,confidence:found.confidence};
+  if(diff(center,skin)>105||diff(at(0,-.75),skin)>120)return {...raw,mask:null};
+  // Estimate both visible finger sidewalls at the nail centre. If the
+  // surroundings are ambiguous, keep the anatomical width unchanged.
+  function edge(dir){
+   let best=null;
+   for(let r=.48;r<=.92;r+=.055){
+    const u=at(dir*(r-.07),-.49),v=at(dir*(r+.07),-.49);
+    const score=diff(u,v),outside=diff(v,center),inside=diff(u,center);
+    if(score>30&&outside>inside+18&&(!best||score>best.score))best={r,score};
+   }
+   return best;
   }
-  return {...a,mask:fallback,confidence:.35,estimated:true};
+  const l=edge(-1),r=edge(1);
+  let a=raw;
+  if(l&&r&&Math.abs(l.r-r.r)<.28){
+   const observed=(l.r+r.r)*.76;
+   const scale=clamp(observed,.90,1.20);
+   const offset=clamp((r.r-l.r)*.5,-.09,.09)*raw.width;
+   a={...raw,width:raw.width*scale,x:raw.x+co*offset,y:raw.y+si*offset};
+  }
+  return {...a,...fitPlate(a,detectNailContour(a,rgb))};
  });
 }
 function contourPath(ctx,a){
@@ -230,11 +261,11 @@ export function pressOnOutline(a,s){
  const minY=Math.min(...pts.map(p=>p.y)),root=Math.max(...pts.map(p=>p.y));
  const left=Math.min(...pts.map(p=>p.x)),right=Math.max(...pts.map(p=>p.x));
  const h=Math.max(1,root-minY),cx=(left+right)/2,half=Math.max(.5,(right-left)/2);
- const size=clamp(Number(s.width)||1,.85,1.12);
+ const size=clamp(Number(s.width)||1,.85,1.18);
  const length=clamp(Number(s.length)||0,0,1.5);
  // Already elongated natural nails need less additional material.
  const ratio=h/(half*2);
- const free=Math.min(h*.45,half*.85,h*length*(a.estimated?.26:.34)*clamp(1.35/ratio,.58,1));
+ const free=Math.min(h*.68,half*1.30,h*length*.52*clamp(1.45/ratio,.65,1));
  const tip=minY-free,shoulder=minY+h*.30;
  const section=y=>{
   const xs=[];
@@ -252,7 +283,7 @@ export function pressOnOutline(a,s){
   let l,r;
   if(y>=shoulder){
    // At the cuticle, keep the precise original nail boundary.
-   if(actual){const m=(actual[0]+actual[1])/2,hw=(actual[1]-actual[0])/2;const k=1+(size-1)*.23*Math.min(1,(root-y)/(h*.2));l=m-hw*k;r=m+hw*k;}
+   if(actual){const m=(actual[0]+actual[1])/2,hw=(actual[1]-actual[0])/2;const k=1+(size-1)*.90*Math.min(1,(root-y)/(h*.15));l=m-hw*k;r=m+hw*k;}
    else{const nearest=pts.reduce((best,p)=>Math.abs(p.y-y)<Math.abs(best.y-y)?p:best,pts[0]);l=r=nearest.x;}
   }else{
    const t=clamp((y-tip)/Math.max(.01,shoulder-tip),0,1);
@@ -289,7 +320,7 @@ function drawPressOn(ctx,a,s,sample,lighting){
  const side=clamp((local(a.width*.20,-a.base*.35)-local(-a.width*.20,-a.base*.35))/100,-.35,.35);
  const prev=lighting.get(a.id),light=prev?prev.exposure+(target-prev.exposure)*.45:target;
  lighting.set(a.id,{exposure:light,light:side});
- ctx.save();ctx.globalAlpha=clamp((a.visibility??1)*1.18,.2,1);ctx.translate(a.x,a.y);ctx.rotate(a.angle);
+ ctx.save();ctx.globalAlpha=clamp((a.visibility??1)*1.5,.35,1);ctx.translate(a.x,a.y);ctx.rotate(a.angle);
  const {cx,w,tip,root,h,minY}=pressOnPath(ctx,a,s),len=root-tip;
  // Single opaque gel surface across the real nail and extension.
  const body=ctx.createLinearGradient(cx-w,0,cx+w,0);
@@ -324,7 +355,7 @@ function drawPressOn(ctx,a,s,sample,lighting){
  if(!matte){
   ctx.save();ctx.translate(highlightX-w*.10,tip+len*.45);ctx.rotate(-.04+side*.10);ctx.scale(w*.105,len*.25);
   const shine=ctx.createRadialGradient(0,0,0,0,0,1);
-  shine.addColorStop(0,'rgba(255,255,255,.52)');shine.addColorStop(.30,'rgba(255,255,255,.26)');shine.addColorStop(.65,'rgba(255,255,255,.13)');shine.addColorStop(1,'rgba(255,255,255,0)');
+  shine.addColorStop(0,'rgba(255,255,255,.40)');shine.addColorStop(.30,'rgba(255,255,255,.19)');shine.addColorStop(.65,'rgba(255,255,255,.13)');shine.addColorStop(1,'rgba(255,255,255,0)');
   ctx.fillStyle=shine;ctx.fillRect(-1,-1,2,2);ctx.restore();
  }
  // Secondary soft reflection near the opposite rim simulates a curved gel surface.
