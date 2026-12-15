@@ -194,8 +194,11 @@ export function fitPlate(a,found){
  const prior=Array.from({length:32},(_,i)=>{
   const t=i*Math.PI*2/32,sy=Math.sin(t),cx=Math.cos(t);
   // Slightly fuller sidewalls and a rounded, flatter cuticle.
-  return {x:Math.sign(cx)*Math.pow(Math.abs(cx),.76)*(a.finger===0?.475:.505),
-          y:-.52+Math.sign(sy)*Math.pow(Math.abs(sy),.88)*.52};
+  const y=-.52+Math.sign(sy)*Math.pow(Math.abs(sy),.88)*.52;
+  // Thumb: cover the distal edge without moving the cuticle or enlarging
+  // the entire nail. Keep the other finger profiles unchanged.
+  return {x:Math.sign(cx)*Math.pow(Math.abs(cx),.76)*(a.finger===0?.485:.505),
+          y:a.finger===0?y-.10*Math.pow(clamp(-y/1.04,0,1),1.5):y};
  });
  if(!found?.mask?.length)return {mask:prior,confidence:.4,estimated:true};
  const xs=found.mask.map(p=>p.x),ys=found.mask.map(p=>p.y);
@@ -283,7 +286,7 @@ export function pressOnOutline(a,s){
  const free=Math.min(h*.60,half*1.12,h*length*.46*clamp(1.40/ratio,.70,1))*extensionLength;
  // A tiny coverage margin prevents the original tip peeking through when
  // the tracking point sits inside the visible fingertip.
- const tip=minY-free-h*.035,shoulder=minY+h*.43;
+ const tip=minY-free-h*(a.finger===0?.050:.035),shoulder=minY+h*.43;
  const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
  const section=y=>{
   const xs=[];
