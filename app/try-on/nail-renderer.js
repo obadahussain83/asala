@@ -6,7 +6,11 @@ export function anchors(landmarks,w,h,worldLandmarks){
  return landmarks.flatMap((hand,hi)=>pairs.map(([tip,joint],i)=>{
   const a=hand[tip],b=hand[joint],dx=(a.x-b.x)*w,dy=(a.y-b.y)*h,d=Math.hypot(dx,dy);
   if(d<3)return null;
-  const ux=dx/d,uy=dy/d,palm=distance(hand[5],hand[17],w,h);
+  const palm=distance(hand[5],hand[17],w,h);
+  const prev=hand[joint-1],px=(a.x-prev.x)*w,py=(a.y-prev.y)*h,pd=Math.hypot(px,py);
+  const blend=pd>3&&(dx*px+dy*py)/(d*pd)>.72?.20:0;
+  const vx=dx/d*(1-blend)+(pd>0?px/pd:0)*blend,vy=dy/d*(1-blend)+(pd>0?py/pd:0)*blend,vd=Math.hypot(vx,vy);
+  const ux=vx/vd,uy=vy/vd;
   const world=worldLandmarks?.[hi];
   const dist3=(x,y)=>Math.hypot(x.x-y.x,x.y-y.y,x.z-y.z);
   // Use the 3D distal-to-palm scale to avoid treating a foreshortened
@@ -21,7 +25,7 @@ export function anchors(landmarks,w,h,worldLandmarks){
   const width=clamp(natural*.58+d*[.66,.59,.61,.58,.54][i]*.42,3,Math.max(4,palm*[.24,.185,.195,.18,.15][i]));
   const visibility=clamp((projection-.18)/.36,.12,1);
   const inset=Math.min(d*.035,width*.055);
-  return {id:hi*5+i,finger:i,x:a.x*w-ux*(base+inset),y:a.y*h-uy*(base+inset),angle:Math.atan2(dy,dx)+Math.PI/2,width,base,visibility,projection};
+  return {id:hi*5+i,finger:i,x:a.x*w-ux*(base+inset),y:a.y*h-uy*(base+inset),angle:Math.atan2(uy,ux)+Math.PI/2,width,base,visibility,projection};
  }).filter(Boolean));
 }
 // Adaptive damping suppresses small tracking jitter without delaying large movements.
@@ -187,7 +191,27 @@ export function refineAnchors(canvas,source,points){
  if(!points.length)return points;
  const rgb=sampleFrame(canvas,source).rgb;
  if(!rgb)return points.map(a=>({...a,mask:null}));
- return points.map(a=>{const found=detectNailContour(a,rgb);return {...a,mask:found?.mask||null,confidence:found?.confidence||0};});
+ return points.map(a=>{
+  const found=detectNailContour(a,rgb);
+  if(a.projection<.36||a.visibility<.48||a.width<5||a.base<6)return {...a,mask:null};
+  const co=Math.cos(a.angle),si=Math.sin(a.angle);
+  const at=(x,y)=>rgb(a.x+x*a.width*co-y*a.base*si,a.y+x*a.width*si+y*a.base*co);
+  const center=at(0,-.48),skin=at(0,.18);
+  const gap=Math.hypot(...center.map((v,i)=>v-skin[i]));
+  const nearTip=at(0,-.83);
+  if(gap>95||Math.hypot(...nearTip.map((v,i)=>v-skin[i]))>115)return {...a,mask:null};
+  const fallback=Array.from({length:32},(_,i)=>{
+   const t=i*Math.PI*2/32;
+   return {x:Math.cos(t)*(a.finger===0?.37:.39),y:-.48+Math.sin(t)*.43};
+  });
+  if(found){
+   const m=found.mask,xs=m.map(p=>p.x),ys=m.map(p=>p.y);
+   const cy=(Math.min(...ys)+Math.max(...ys))/2,cx=(Math.min(...xs)+Math.max(...xs))/2;
+   if(Math.abs(cx)<.13&&cy<-.35&&cy>-.69&&Math.max(...ys)<.10&&Math.min(...ys)>-1.12&&Math.max(...xs)-Math.min(...xs)>.48)
+    return {...a,mask:m,confidence:found.confidence};
+  }
+  return {...a,mask:fallback,confidence:.35,estimated:true};
+ });
 }
 function contourPath(ctx,a){
  const p=a.mask.map(v=>({x:v.x*a.width,y:v.y*a.base})),n=p.length;
@@ -210,7 +234,7 @@ export function pressOnOutline(a,s){
  const length=clamp(Number(s.length)||0,0,1.5);
  // Already elongated natural nails need less additional material.
  const ratio=h/(half*2);
- const free=Math.min(h*.52,half*1.05,h*length*.37*clamp(1.35/ratio,.58,1));
+ const free=Math.min(h*.45,half*.85,h*length*(a.estimated?.26:.34)*clamp(1.35/ratio,.58,1));
  const tip=minY-free,shoulder=minY+h*.30;
  const section=y=>{
   const xs=[];

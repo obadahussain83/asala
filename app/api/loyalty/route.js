@@ -1,5 +1,6 @@
 import {NextResponse as R} from 'next/server';
-import {randomUUID,randomBytes,timingSafeEqual,createHmac} from 'node:crypto';
+import {memberCookie,memberCookieOptions,sessionSignature,sessionToken} from '../../../lib/member-session';
+import {randomUUID,randomBytes,timingSafeEqual} from 'node:crypto';
 import {query,atomic} from '../../../lib/postgres';
 import {digest,hashPassword,verifyPassword,staffSession} from '../../../lib/staff';
 import {newPin,sealPin,issuePin,loginPin} from '../../../lib/member-pin';
@@ -8,10 +9,6 @@ import * as webpush from 'web-push';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 const out=(x,status=200)=>R.json(x,{status,headers:{'Cache-Control':'no-store'}});
 const fail=(message,status=400)=>out({error:message},status);
-const memberCookie='enas_member_v2';
-const memberCookieOptions={httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',path:'/',maxAge:365*86400};
-function sessionSignature(token,expires){const secret=process.env.SESSION_SECRET;if(!secret||secret.length<32)throw Error('Session secret missing');return createHmac('sha256',secret).update('enas-member-v2:'+token+':'+expires).digest('hex')}
-function sessionToken(req){const value=req.cookies.get(memberCookie)?.value||'';const [token,expires,sig,...extra]=value.split('.');if(extra.length||!(/^[a-f0-9]{64}$/).test(token||'')||!(/^\d{10}$/).test(expires||'')||Number(expires)<=Math.floor(Date.now()/1000)||!eq(sig,sessionSignature(token,expires)))return '';return token}
 function rememberMember(data,token){const res=out(data),expires=String(Math.floor(Date.now()/1000)+365*86400);res.cookies.set(memberCookie,token+'.'+expires+'.'+sessionSignature(token,expires),memberCookieOptions);res.cookies.set('enas_member','',{...memberCookieOptions,maxAge:0});return res}
 function forgetMember(res){for(const name of [memberCookie,'enas_member'])res.cookies.set(name,'',{...memberCookieOptions,maxAge:0});return res}
 

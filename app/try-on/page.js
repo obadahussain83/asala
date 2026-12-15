@@ -12,7 +12,7 @@ const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/han
 const WASM='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm';
 
 export default function Studio(){
- const [mode,setMode]=useState('idle'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[count,setCount]=useState(0),[color,setColor]=useState(COLORS[0][1]),[shape,setShape]=useState('oval'),[finish,setFinish]=useState('gloss'),[length,setLength]=useState(.38),[width,setWidth]=useState(1),[finger,setFinger]=useState(-1),[perFinger,setPerFinger]=useState({}),[offsets,setOffsets]=useState({}),[manual,setManual]=useState(false),[manualBase,setManualBase]=useState(null);
+ const [mode,setMode]=useState('idle'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[count,setCount]=useState(0),[color,setColor]=useState(COLORS[0][1]),[shape,setShape]=useState('oval'),[finish,setFinish]=useState('gloss'),[length,setLength]=useState(.25),[width,setWidth]=useState(1),[finger,setFinger]=useState(-1),[perFinger,setPerFinger]=useState({}),[offsets,setOffsets]=useState({}),[manual,setManual]=useState(false),[manualBase,setManualBase]=useState(null);
  const canvas=useRef(null),video=useRef(null),stream=useRef(null),frame=useRef(0),detector=useRef(null),source=useRef(null),points=useRef([]),active=useRef(true),generation=useRef(0),drag=useRef(null),file=useRef(null),settings=useRef(null);
  settings.current={color,shape,finish,length,width,perFinger,offsets};
  function stop(){generation.current++;cancelAnimationFrame(frame.current);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(video.current)video.current.srcObject=null;}
@@ -22,7 +22,7 @@ export default function Studio(){
   if(!detector.current){
    const {HandLandmarker,FilesetResolver}=await import('@mediapipe/tasks-vision');
    const files=await FilesetResolver.forVisionTasks(WASM);
-   const options={baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode,numHands:matchMedia('(pointer: coarse)').matches?1:2,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5};
+   const options={baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode,numHands:matchMedia('(pointer: coarse)').matches?1:2,minHandDetectionConfidence:.45,minHandPresenceConfidence:.45,minTrackingConfidence:.55};
    const result=await HandLandmarker.createFromOptions(files,options);
    if(!active.current){result.close();throw Error('closed');}detector.current=result;
   }else await detector.current.setOptions({runningMode});
@@ -34,7 +34,7 @@ export default function Studio(){
   if(busy)return;reset();const id=generation.current;setBusy(true);setNotice('جاري تشغيل الكاميرا وتحميل التتبع...');
   try{
    if(!navigator.mediaDevices?.getUserMedia)throw Error('الكاميرا تحتاج اتصال HTTPS أو localhost.');
-   const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+   const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}},audio:false});
    if(!active.current||id!==generation.current){s.getTracks().forEach(t=>t.stop());return;}
    stream.current=s;const v=video.current;v.srcObject=s;await v.play();
    const d=await model('VIDEO');if(!active.current||id!==generation.current)return;
