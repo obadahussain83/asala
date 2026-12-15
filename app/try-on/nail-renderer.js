@@ -194,8 +194,8 @@ export function fitPlate(a,found){
  const prior=Array.from({length:32},(_,i)=>{
   const t=i*Math.PI*2/32,sy=Math.sin(t),cx=Math.cos(t);
   // Slightly fuller sidewalls and a rounded, flatter cuticle.
-  return {x:Math.sign(cx)*Math.pow(Math.abs(cx),.80)*(a.finger===0?.48:.49),
-          y:-.49+Math.sign(sy)*Math.pow(Math.abs(sy),.92)*.49};
+  return {x:Math.sign(cx)*Math.pow(Math.abs(cx),.76)*(a.finger===0?.495:.505),
+          y:-.52+Math.sign(sy)*Math.pow(Math.abs(sy),.88)*.52};
  });
  if(!found?.mask?.length)return {mask:prior,confidence:.4,estimated:true};
  const xs=found.mask.map(p=>p.x),ys=found.mask.map(p=>p.y);
@@ -204,7 +204,7 @@ export function fitPlate(a,found){
  // Only a complete boundary is usable: a narrow shiny region is not a nail.
  if(w<.76||h<.77||Math.abs(cx)>.14||cy<-.66||cy>-.32||maxY>.14||minY<-1.17)
   return {mask:prior,confidence:.4,estimated:true};
- const blend=clamp((found.confidence??.4)*.58,.20,.55);
+ const blend=clamp((found.confidence??.4)*.42,.12,.36);
  const mask=prior.map((p,i)=>{
   const q=found.mask[i];
   return {x:p.x+(q.x-p.x)*blend,y:p.y+(q.y-p.y)*blend};
@@ -262,11 +262,12 @@ export function pressOnOutline(a,s){
  const left=Math.min(...pts.map(p=>p.x)),right=Math.max(...pts.map(p=>p.x));
  const h=Math.max(1,root-minY),cx=(left+right)/2,half=Math.max(.5,(right-left)/2);
  const size=clamp(Number(s.width)||1,.85,1.18);
- const length=clamp(Number(s.length)||0,0,1.5);
- // Already elongated natural nails need less additional material.
- const ratio=h/(half*2);
- const free=Math.min(h*.68,half*1.30,h*length*.52*clamp(1.45/ratio,.65,1));
- const tip=minY-free,shoulder=minY+h*.30;
+ const length=clamp(Number(s.length)||0,0,1.5),ratio=h/(half*2);
+ const free=Math.min(h*.70,half*1.35,h*length*.54*clamp(1.45/ratio,.65,1));
+ // A tiny coverage margin prevents the original tip peeking through when
+ // the tracking point sits inside the visible fingertip.
+ const tip=minY-free-h*.045,shoulder=minY+h*.43;
+ const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
  const section=y=>{
   const xs=[];
   for(let i=0;i<pts.length;i++){
@@ -275,33 +276,47 @@ export function pressOnOutline(a,s){
   }
   return xs.length?[Math.min(...xs),Math.max(...xs)]:null;
  };
- const side=section(shoulder)||[left,right],center=(side[0]+side[1])/2;
- const w=Math.max(.5,(side[1]-side[0])/2);
- const rows=40,L=[],R=[];
+ // Construct one continuous surface with a rounded tip and no abrupt
+ // change at the original nail edge or at the shoulder.
+ const rows=64,L=[],R=[],side=section(shoulder)||[left,right];
+ const center=(side[0]+side[1])/2,w=Math.max(.5,half*1.035);
  for(let i=0;i<=rows;i++){
-  const y=tip+(root-tip)*i/rows,actual=section(y);
-  let l,r;
-  if(y>=shoulder){
-   // At the cuticle, keep the precise original nail boundary.
-   if(actual){const m=(actual[0]+actual[1])/2,hw=(actual[1]-actual[0])/2;const k=1+(size-1)*.90*Math.min(1,(root-y)/(h*.15));l=m-hw*k;r=m+hw*k;}
-   else{const nearest=pts.reduce((best,p)=>Math.abs(p.y-y)<Math.abs(best.y-y)?p:best,pts[0]);l=r=nearest.x;}
-  }else{
-   const t=clamp((y-tip)/Math.max(.01,shoulder-tip),0,1);
-   let f;
-   if(s.shape==='square')f=.82+.18*Math.min(1,t*9);
-   else if(s.shape==='coffin')f=.50+.50*t;
-   else if(s.shape==='stiletto')f=Math.pow(t,.82);
-   else if(s.shape==='almond')f=Math.pow(Math.sin(t*Math.PI/2),.83);
-   else f=Math.sqrt(Math.max(0,1-(1-t)*(1-t)));
-   const hw=w*size*f,mid=center+(cx-center)*(1-t)*.45;
-   l=mid-hw;r=mid+hw;
-   // Do not uncover the natural plate or spill beyond its sides.
-   if(actual){l=Math.min(actual[0],Math.max(l,actual[0]-half*.045));r=Math.max(actual[1],Math.min(r,actual[1]+half*.045));}
-   if(free<h*.015&&actual){l=actual[0];r=actual[1];}
+  const y=tip+(root-tip)*i/rows;
+  const t=clamp((y-tip)/Math.max(.01,shoulder-tip),0,1);
+  const back=clamp((root-y)/Math.max(.01,h*.32),0,1);
+  const rootRound=Math.sqrt(Math.max(0,1-(1-back)*(1-back)));
+  let f;
+  if(s.shape==='square')f=.78+.22*smooth(t*5);
+  else if(s.shape==='coffin')f=.52+.48*smooth(t);
+  else if(s.shape==='stiletto')f=Math.pow(t,.86);
+  else if(s.shape==='almond')f=Math.pow(Math.sin(t*Math.PI/2),.90);
+  else f=Math.sqrt(Math.max(0,1-(1-t)*(1-t)));
+  let mid=cx+(center-cx)*smooth(t)*rootRound;
+  let hw=w*size*f*rootRound;
+  const actual=section(y);
+  if(actual){
+   const m=(actual[0]+actual[1])/2,aw=(actual[1]-actual[0])/2;
+   const blend=smooth((y-minY)/(h*.58))*.78;
+   mid=mid+(m-mid)*blend;
+   // A smooth maximum covers the plate without introducing notches
+   // where the natural contour meets the artificial extension.
+   const required=Math.max(Math.abs(actual[0]-mid),Math.abs(actual[1]-mid));
+   const margin=half*.035*rootRound;
+   const target=Math.max(aw,required)+margin;
+   const e=half*.055*rootRound;
+   hw=.5*(hw+target+Math.sqrt((hw-target)**2+e*e));
   }
-  L.push({x:l,y});R.push({x:r,y});
+  if(i===rows||(i===0&&s.shape!=='square'&&s.shape!=='coffin'))hw=0;
+  L.push({x:mid-hw,y});R.push({x:mid+hw,y});
  }
- return {points:[...L,...R.reverse()],cx,w:half,tip,root,h,minY};
+ // Smooth the interior sidewalls without moving either tip or cuticle.
+ for(const line of [L,R]){
+  for(let pass=0;pass<2;pass++){
+   const xs=line.map(p=>p.x);
+   for(let i=2;i<rows-1;i++)line[i].x=xs[i]*.68+(xs[i-1]+xs[i+1])*.16;
+  }
+ }
+ return {points:[...L,...R.reverse()],cx,w:half*1.12,tip,root,h,minY};
 }
 function pressOnPath(ctx,a,s){
  const g=pressOnOutline(a,s),p=g.points,n=p.length;
@@ -333,11 +348,11 @@ function drawPressOn(ctx,a,s,sample,lighting){
  body.addColorStop(1,tone(main,light*(.80+side*.10)));
  ctx.save();ctx.shadowColor='rgba(35,15,20,.09)';ctx.shadowBlur=Math.max(.35,w*.055);ctx.shadowOffsetY=Math.max(.12,w*.018);ctx.fillStyle=body;ctx.fill();ctx.restore();
  // A thin dark edge gives the extension a visible thickness without a heavy outline.
- ctx.save();ctx.lineWidth=Math.max(.2,w*.028);ctx.strokeStyle='rgba(54,24,32,.12)';ctx.stroke();ctx.restore();
+ ctx.save();ctx.lineWidth=Math.max(.15,w*.015);ctx.strokeStyle='rgba(54,24,32,.065)';ctx.stroke();ctx.restore();
  ctx.clip();ctx.fillStyle=body;ctx.fillRect(cx-w*2,tip-2,w*4,len+4);
  const depth=ctx.createLinearGradient(0,tip,0,root);
- depth.addColorStop(0,'rgba(65,27,40,.13)');
- depth.addColorStop(.055,'rgba(255,245,235,.19)');
+ depth.addColorStop(0,'rgba(65,27,40,.055)');
+ depth.addColorStop(.055,'rgba(255,245,235,.105)');
  depth.addColorStop(.19,'rgba(255,255,255,.035)');
  depth.addColorStop(.68,'rgba(0,0,0,0)');
  depth.addColorStop(.93,'rgba(42,15,22,.04)');
