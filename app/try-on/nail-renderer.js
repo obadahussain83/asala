@@ -20,9 +20,9 @@ export function anchors(landmarks,w,h,worldLandmarks){
    const wp=dist3(world[5],world[17]),wd=dist3(world[tip],world[joint]);
    if(wp>.001&&wd>.001)projection=clamp(d/Math.max(1,palm*wd/wp),.15,1.35);
   }
-  const base=d*[.88,.88,.90,.88,.85][i];
-  const natural=palm*[.224,.184,.195,.181,.145][i];
-  const width=clamp(natural*.64+d*[.72,.70,.72,.68,.62][i]*.36,3,Math.max(4,palm*[.265,.22,.235,.22,.18][i]));
+  const base=d*[.79,.84,.86,.83,.79][i];
+  const natural=palm*[.205,.174,.184,.171,.136][i];
+  const width=clamp(natural*.64+d*[.67,.66,.68,.64,.58][i]*.36,3,Math.max(4,palm*[.24,.205,.22,.205,.165][i]));
   const visibility=clamp((projection-.18)/.36,.12,1);
   const root=base*.88;
   return {id:hi*5+i,finger:i,x:a.x*w-ux*root,y:a.y*h-uy*root,angle:Math.atan2(uy,ux)+Math.PI/2,width,base,visibility,projection};
@@ -245,7 +245,7 @@ export function refineAnchors(canvas,source,points){
    const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
    const span=median(samples.map(v=>v.span));
    const offset=clamp(median(samples.map(v=>v.center)),-.14,.14)*raw.width;
-   const scale=clamp(span*.76,.87,raw.finger===0?1.08:1.16);
+   const scale=clamp(span*.72,.86,raw.finger===0?1.04:1.10);
    const first=samples[0],last=samples.at(-1);
    const slope=(last.center-first.center)*raw.width/((last.y-first.y)*raw.base);
    // Rotate around the plate centre rather than the cuticle, so alignment
@@ -277,11 +277,13 @@ export function pressOnOutline(a,s){
  const left=Math.min(...pts.map(p=>p.x)),right=Math.max(...pts.map(p=>p.x));
  const h=Math.max(1,root-minY),cx=(left+right)/2,half=Math.max(.5,(right-left)/2);
  const size=clamp(Number(s.width)||1,.85,1.18);
+ const extensionWidth=[.92,.96,.98,.96,.93][a.finger]??.96;
  const length=clamp(Number(s.length)||0,0,1.5),ratio=h/(half*2);
- const free=Math.min(h*.70,half*1.35,h*length*.54*clamp(1.45/ratio,.65,1))*(a.finger===0?.84:1);
+ const extensionLength=[.72,.91,.95,.90,.80][a.finger]??.90;
+ const free=Math.min(h*.60,half*1.12,h*length*.46*clamp(1.40/ratio,.70,1))*extensionLength;
  // A tiny coverage margin prevents the original tip peeking through when
  // the tracking point sits inside the visible fingertip.
- const tip=minY-free-h*.045,shoulder=minY+h*.43;
+ const tip=minY-free-h*.035,shoulder=minY+h*.43;
  const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
  const section=y=>{
   const xs=[];
@@ -307,7 +309,7 @@ export function pressOnOutline(a,s){
   else if(s.shape==='almond')f=Math.pow(Math.sin(t*Math.PI/2),.90);
   else f=Math.sqrt(Math.max(0,1-(1-t)*(1-t)));
   let mid=cx+(center-cx)*smooth(t)*rootRound;
-  let hw=w*size*f*rootRound;
+  let hw=w*size*f*rootRound*(1-(1-extensionWidth)*(1-smooth((y-minY)/Math.max(1,h*.40))));
   const actual=section(y);
   if(actual){
    const m=(actual[0]+actual[1])/2,aw=(actual[1]-actual[0])/2;
@@ -316,9 +318,9 @@ export function pressOnOutline(a,s){
    // A smooth maximum covers the plate without introducing notches
    // where the natural contour meets the artificial extension.
    const required=Math.max(Math.abs(actual[0]-mid),Math.abs(actual[1]-mid));
-   const margin=half*.035*rootRound;
+   const margin=half*.025*rootRound;
    const target=Math.max(aw,required)+margin;
-   const e=half*.055*rootRound;
+   const e=half*.040*rootRound;
    hw=.5*(hw+target+Math.sqrt((hw-target)**2+e*e));
   }
   if(i===rows||(i===0&&s.shape!=='square'&&s.shape!=='coffin'))hw=0;
@@ -331,7 +333,7 @@ export function pressOnOutline(a,s){
    for(let i=2;i<rows-1;i++)line[i].x=xs[i]*.68+(xs[i-1]+xs[i+1])*.16;
   }
  }
- return {points:[...L,...R.reverse()],cx,w:half*1.12,tip,root,h,minY};
+ return {points:[...L,...R.reverse()],cx,w:half*1.06,tip,root,h,minY};
 }
 function pressOnPath(ctx,a,s){
  const g=pressOnOutline(a,s),p=g.points,n=p.length;
