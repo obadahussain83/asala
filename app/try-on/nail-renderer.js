@@ -8,7 +8,7 @@ export function anchors(landmarks,w,h,worldLandmarks){
   if(d<3)return null;
   const palm=distance(hand[5],hand[17],w,h);
   const prev=hand[joint-1],px=(a.x-prev.x)*w,py=(a.y-prev.y)*h,pd=Math.hypot(px,py);
-  const blend=pd>3&&(dx*px+dy*py)/(d*pd)>.72?.20:0;
+  const blend=pd>3&&(dx*px+dy*py)/(d*pd)>.72?(i===0?.07:.20):0;
   const vx=dx/d*(1-blend)+(pd>0?px/pd:0)*blend,vy=dy/d*(1-blend)+(pd>0?py/pd:0)*blend,vd=Math.hypot(vx,vy);
   const ux=vx/vd,uy=vy/vd;
   const world=worldLandmarks?.[hi];
@@ -20,11 +20,11 @@ export function anchors(landmarks,w,h,worldLandmarks){
    const wp=dist3(world[5],world[17]),wd=dist3(world[tip],world[joint]);
    if(wp>.001&&wd>.001)projection=clamp(d/Math.max(1,palm*wd/wp),.15,1.35);
   }
-  const base=d*[.79,.84,.86,.83,.79][i];
-  const natural=palm*[.205,.174,.184,.171,.136][i];
-  const width=clamp(natural*.64+d*[.67,.66,.68,.64,.58][i]*.36,3,Math.max(4,palm*[.24,.205,.22,.205,.165][i]));
+  const base=d*[.73,.84,.86,.83,.79][i];
+  const natural=palm*[.191,.174,.184,.171,.136][i];
+  const width=clamp(natural*.64+d*[.62,.66,.68,.64,.58][i]*.36,3,Math.max(4,palm*[.225,.205,.22,.205,.165][i]));
   const visibility=clamp((projection-.18)/.36,.12,1);
-  const root=base*.88;
+  const root=base*(i===0?.93:.88);
   return {id:hi*5+i,finger:i,x:a.x*w-ux*root,y:a.y*h-uy*root,angle:Math.atan2(uy,ux)+Math.PI/2,width,base,visibility,projection};
  }).filter(Boolean));
 }
@@ -194,7 +194,7 @@ export function fitPlate(a,found){
  const prior=Array.from({length:32},(_,i)=>{
   const t=i*Math.PI*2/32,sy=Math.sin(t),cx=Math.cos(t);
   // Slightly fuller sidewalls and a rounded, flatter cuticle.
-  return {x:Math.sign(cx)*Math.pow(Math.abs(cx),.76)*(a.finger===0?.495:.505),
+  return {x:Math.sign(cx)*Math.pow(Math.abs(cx),.76)*(a.finger===0?.475:.505),
           y:-.52+Math.sign(sy)*Math.pow(Math.abs(sy),.88)*.52};
  });
  if(!found?.mask?.length)return {mask:prior,confidence:.4,estimated:true};
@@ -245,12 +245,12 @@ export function refineAnchors(canvas,source,points){
    const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
    const span=median(samples.map(v=>v.span));
    const offset=clamp(median(samples.map(v=>v.center)),-.14,.14)*raw.width;
-   const scale=clamp(span*.72,.86,raw.finger===0?1.04:1.10);
+   const scale=clamp(span*(raw.finger===0?.68:.72),.86,raw.finger===0?1.02:1.10);
    const first=samples[0],last=samples.at(-1);
    const slope=(last.center-first.center)*raw.width/((last.y-first.y)*raw.base);
    // Rotate around the plate centre rather than the cuticle, so alignment
    // does not shift the whole nail away from the fingertip.
-   const delta=clamp(-Math.atan(slope)*.50,-.11,.11);
+   const delta=clamp(-Math.atan(slope)*(raw.finger===0?.65:.50),raw.finger===0?-.15:-.11,raw.finger===0?.15:.11);
    const theta=raw.angle+delta,cc=Math.cos(theta),ss=Math.sin(theta);
    const mx=raw.x+si*raw.base*.52+co*offset;
    const my=raw.y-co*raw.base*.52+si*offset;
@@ -279,7 +279,7 @@ export function pressOnOutline(a,s){
  const size=clamp(Number(s.width)||1,.85,1.18);
  const extensionWidth=[.92,.96,.98,.96,.93][a.finger]??.96;
  const length=clamp(Number(s.length)||0,0,1.5),ratio=h/(half*2);
- const extensionLength=[.72,.91,.95,.90,.80][a.finger]??.90;
+ const extensionLength=[.62,.91,.95,.90,.80][a.finger]??.90;
  const free=Math.min(h*.60,half*1.12,h*length*.46*clamp(1.40/ratio,.70,1))*extensionLength;
  // A tiny coverage margin prevents the original tip peeking through when
  // the tracking point sits inside the visible fingertip.
